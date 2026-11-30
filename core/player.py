@@ -5,9 +5,10 @@
 
 from pathlib import Path
 
-from PyQt6.QtCore import QUrl, pyqtSignal, QObject
+from PyQt6.QtCore import QTimer, QUrl, pyqtSignal, QObject
 from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
 from core.i18n import tr
+from core.media_formats import is_url
 
 
 class VideoPlayer(QObject):
@@ -19,6 +20,10 @@ class VideoPlayer(QObject):
     position_changed = pyqtSignal(int)
     duration_changed = pyqtSignal(int)
     finished = pyqtSignal()  # видео доиграло до конца
+    # Новый файл загружен — можно переходить к месту остановки и выбирать дорожки.
+    # Не mediaStatusChanged: сразу после setSource Qt присылает «загружено» ещё
+    # от прежнего файла, и перемотка/дорожка применились бы к нему и пропали
+    media_ready = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -29,7 +34,8 @@ class VideoPlayer(QObject):
         self.player.setAudioOutput(self.audio)
 
         self.audio.setVolume(0.5)
-        
+        self._phase = "idle"  # idle → waiting (setSource) → loading → ready
+
         # ========== ПОДКЛЮЧЕНИЕ СИГНАЛОВ ==========
         # ВАЖНО: подключаем сигналы QMediaPlayer к нашим слотам-обработчикам
         self.player.playbackStateChanged.connect(self._on_playback_state_changed)
@@ -50,12 +56,21 @@ class VideoPlayer(QObject):
     # ========== ЗАГРУЗКА ==========
 
     def load_video(self, file_path: str) -> bool:
-        """Загружает видео файл"""
+        """Загружает видео: файл на диске или ссылку (http, https, rtsp…)"""
         try:
-            if not Path(file_path).is_file():
+            if is_url(file_path):
+                url = QUrl(file_path)
+            elif not Path(file_path).is_file():
                 self.error_occurred.emit(tr("Файл не найден: {}").format(file_path))
                 return False
-            self.player.setSource(QUrl.fromLocalFile(file_path))
+            else:
+                url = QUrl.fromLocalFile(file_path)
+            if self.player.source() == url and self._phase == "ready":
+                # Тот же файл ещё раз: Qt его не перезагружает и статусов не шлёт
+                QTimer.singleShot(0, self.media_ready.emit)
+            else:
+                self._phase = "waiting"  # до setSource: Qt может сменить статус прямо в нём
+            self.player.setSource(url)
             return True
         except Exception as e:
             self.error_occurred.emit(tr("Ошибка загрузки: {}").format(e))
@@ -129,8 +144,20 @@ class VideoPlayer(QObject):
         """Прокси-обработчик для позиции"""
         self.position_changed.emit(position)
     
+    def is_ready(self) -> bool:
+        """Новый файл загружен (см. media_ready)"""
+        return self._phase == "ready"
+
     def _on_media_status_changed(self, status):
-        if status == QMediaPlayer.MediaStatus.EndOfMedia:
+        S = QMediaPlayer.MediaStatus
+        if status == S.LoadingMedia and self._phase == "waiting":
+            self._phase = "loading"
+        elif status in (S.LoadedMedia, S.BufferingMedia, S.BufferedMedia) and self._phase == "loading":
+            self._phase = "ready"
+            self.media_ready.emit()
+        elif status in (S.InvalidMedia, S.NoMedia):
+            self._phase = "idle"
+        if status == S.EndOfMedia:
             self.finished.emit()
 
     def _on_duration_changed(self, duration):

@@ -29,6 +29,18 @@ class Settings(QObject):
         "mini_x": -100000,           # место мини-плеера; за экраном — поставить в угол
         "mini_y": -100000,
         "mini_width": 420,
+        "click_to_pause": True,      # клик по видео — пауза/воспроизведение
+        "remember_queue": True,      # очередь, собранная вручную, — та же после перезапуска
+        "queue": [],                 # она сама (пути и ссылки)
+        "check_updates": True,       # раз в день смотреть новый релиз на GitHub
+        "skipped_version": "",       # «Пропустить эту версию»
+        "last_update_check": 0,      # когда проверяли (секунды с 1970)
+        "subtitles_enabled": True,   # выключали субтитры — у следующего видео тоже выключены
+        "subtitle_language": "",     # язык последней выбранной дорожки (ru, en…)
+        "audio_language": "",        # язык последней выбранной звуковой дорожки
+        "subtitle_autoload": True,   # подключать «Фильм.srt» рядом с «Фильм.mkv»
+        "subtitle_size": "medium",   # small | medium | large
+        "subtitle_background": True, # тёмная подложка под текстом
     }
 
     def __init__(self, parent=None):

@@ -1,5 +1,6 @@
 import math
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from PyQt6.QtWidgets import (
     QPushButton,
@@ -12,6 +13,7 @@ from PyQt6.QtWidgets import (
     QStyleOptionSlider,
 )
 from core.i18n import bind, tr
+from core.media_formats import display_name, is_url
 from PyQt6.QtCore import Qt, QPointF, QRectF, QElapsedTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QPainter, QPen
 
@@ -134,6 +136,8 @@ class SeekSlider(QSlider):
     """
 
     seek_requested = pyqtSignal(int)
+    hovered = pyqtSignal(int, int)  # мышь над полосой: позиция (мс), x на экране — для превью
+    hover_left = pyqtSignal()
     # Сколько ждать, пока плеер «догонит» новую позицию после перемотки:
     # до этого старые значения позиции не возвращают ручку назад
     SETTLE_MS = 800
@@ -143,6 +147,7 @@ class SeekSlider(QSlider):
         super().__init__(Qt.Orientation.Horizontal)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # стрелки — горячие клавиши окна
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMouseTracking(True)  # превью кадра при наведении
         self._seek_target = None
         self._seek_clock = QElapsedTimer()
 
@@ -167,11 +172,20 @@ class SeekSlider(QSlider):
         event.accept()
 
     def mouseMoveEvent(self, event):
+        if self.maximum() > self.minimum():
+            x = event.position().x()
+            value = self.value() if self.isSliderDown() else self._value_at(x)
+            self.hovered.emit(value, round(event.globalPosition().x()))
         if self.isSliderDown():
             self.setValue(self._value_at(event.position().x()))
             event.accept()
         else:
             super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        if not self.isSliderDown():
+            self.hover_left.emit()
+        super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.isSliderDown():
@@ -410,6 +424,14 @@ class ControlsWidget(GlassPanel):
         self.aspect_button.setStyleSheet("padding: 0 14px;")
         GlassLook(self.aspect_button)
 
+        # Видна, только если у видео несколько звуковых дорожек
+        self.audio_button = make_icon_btn(Icons.AUDIO_TRACKS, 36)
+        bind(self.audio_button, "setToolTip", "Звуковая дорожка (B)")
+        self.audio_button.hide()
+
+        self.subtitle_button = make_icon_btn(Icons.SUBTITLES, 36)
+        bind(self.subtitle_button, "setToolTip", "Субтитры (C)")
+
         self.mute_button = make_icon_btn(Icons.VOLUME, 36)
         bind(self.mute_button, "setToolTip", "Без звука (M)")
 
@@ -430,6 +452,8 @@ class ControlsWidget(GlassPanel):
         right_layout.addWidget(self.time_label)
         right_layout.addWidget(self.aspect_button)
         right_layout.addWidget(self.speed_button)
+        right_layout.addWidget(self.audio_button)
+        right_layout.addWidget(self.subtitle_button)
         right_layout.addWidget(self.mute_button)
         right_layout.addWidget(self.volume_slider)
         right_layout.addWidget(self.mini_button)
@@ -548,21 +572,26 @@ class ControlsWidget(GlassPanel):
             self.cover.set_placeholder()
             return
 
-        path = Path(file_path)
-        name = path.stem
+        name = display_name(file_path)
         if len(name) > 40:
             name = name[:37] + "..."
         self.title_label.setText(name)
 
-        size_bytes = path.stat().st_size
+        duration_text = format_time(duration_ms) if duration_ms > 0 else "--:--"
+        if is_url(file_path):
+            # Видео по ссылке: вместо размера — сайт, откуда оно
+            self.subtitle_label.setText(f"{duration_text}  ·  {urlsplit(file_path).netloc}")
+            return
+        try:
+            size_bytes = Path(file_path).stat().st_size
+        except OSError:
+            size_bytes = 0
         if size_bytes >= 1024 ** 3:
             size_text = f"{size_bytes / (1024 ** 3):.2f} GB"
         elif size_bytes >= 1024 ** 2:
             size_text = f"{size_bytes / (1024 ** 2):.1f} MB"
         else:
             size_text = f"{size_bytes / 1024:.0f} KB"
-
-        duration_text = format_time(duration_ms) if duration_ms > 0 else "--:--"
         self.subtitle_label.setText(f"{duration_text}  ·  {size_text}")
 
     def update_time_display(self, current_ms: int, total_ms: int):

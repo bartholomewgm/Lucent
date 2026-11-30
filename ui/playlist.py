@@ -1,9 +1,9 @@
-from pathlib import Path
+import random
 
-from PyQt6.QtWidgets import QListWidget, QListWidgetItem, QWidget, QLabel, QVBoxLayout
+from PyQt6.QtWidgets import QAbstractItemView, QListWidget, QListWidgetItem, QWidget, QLabel, QVBoxLayout
 from PyQt6.QtCore import Qt, pyqtSignal
 from core.i18n import tr
-from core.media_formats import is_video
+from core.media_formats import display_name, is_video, media_key
 
 from ui.glass import make_glass_menu
 from ui.styles import T
@@ -15,6 +15,8 @@ class PlaylistWidget(QListWidget):
     count_changed = pyqtSignal(int)
     remove_requested = pyqtSignal(str)  # путь видео, которое просят убрать из очереди
     properties_requested = pyqtSignal(str)  # путь видео для окна «Свойства»
+    clear_requested = pyqtSignal()      # «Очистить очередь» (играющее останется)
+    shuffle_requested = pyqtSignal()
 
     def __init__(self):
         super().__init__()
@@ -22,6 +24,10 @@ class PlaylistWidget(QListWidget):
         self.setMouseTracking(True)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_context_menu)
+        # Порядок меняется перетаскиванием; video_files следует за строками
+        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.model().rowsMoved.connect(self._sync_order)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.apply_theme()
@@ -54,17 +60,35 @@ class PlaylistWidget(QListWidget):
 
     def _show_context_menu(self, pos):
         item = self.itemAt(pos)
-        if item is None:
-            return
-        path = item.data(Qt.ItemDataRole.UserRole)
         menu = make_glass_menu(self)
-        properties = menu.addAction(tr("Свойства"))
-        remove = menu.addAction(tr("Удалить из очереди"))
-        chosen = menu.exec(self.viewport().mapToGlobal(pos))
-        if chosen == properties:
-            self.properties_requested.emit(str(path))
-        elif chosen == remove:
-            self.remove_requested.emit(str(path))
+        if item is not None:
+            path = str(item.data(Qt.ItemDataRole.UserRole))
+            menu.addAction(tr("Свойства")).triggered.connect(lambda: self.properties_requested.emit(path))
+            menu.addAction(tr("Удалить из очереди")).triggered.connect(lambda: self.remove_requested.emit(path))
+            menu.addSeparator()
+        if self.count() > 1:
+            menu.addAction(tr("Перемешать очередь")).triggered.connect(self.shuffle_requested)
+        if self.count():
+            menu.addAction(tr("Очистить очередь")).triggered.connect(self.clear_requested)
+        if not menu.isEmpty():
+            menu.exec(self.viewport().mapToGlobal(pos))
+
+    def _sync_order(self):
+        self.video_files = [str(self.item(row).data(Qt.ItemDataRole.UserRole)) for row in range(self.count())]
+
+    def shuffle(self, keep=None):
+        """Перемешать; keep (играющее) — первым, чтобы дальше шли все остальные"""
+        paths = list(self.video_files)
+        random.shuffle(paths)
+        if keep in paths:
+            paths.remove(keep)
+            paths.insert(0, keep)
+        self.clear()
+        self.video_files = []
+        for path in paths:
+            self.add_video(path)
+        if keep:
+            self.select_video(keep)
 
     def request_remove_current(self):
         """Удалить выделенное видео (клавиша Delete)"""
@@ -74,14 +98,14 @@ class PlaylistWidget(QListWidget):
 
     def add_video(self, file_path: str) -> int:
         """Добавить видео в очередь. Не видео не добавляется: -1"""
-        file_path = str(Path(file_path).resolve())
+        file_path = media_key(file_path)
         if not is_video(file_path):
             return -1
         if file_path in self.video_files:
             return self.video_files.index(file_path)
 
         self.video_files.append(file_path)
-        video_name = Path(file_path).stem
+        video_name = display_name(file_path)
         if len(video_name) > 32:
             video_name = video_name[:29] + "..."
 
@@ -93,7 +117,7 @@ class PlaylistWidget(QListWidget):
         return len(self.video_files) - 1
 
     def select_video(self, file_path: str):
-        file_path = str(Path(file_path).resolve())
+        file_path = media_key(file_path)
         if file_path not in self.video_files:
             return
         row = self.video_files.index(file_path)
@@ -115,7 +139,7 @@ class PlaylistWidget(QListWidget):
     def _row_of(self, current) -> int:
         """Строка играющего видео; выделение пользователь мог перевести на другую"""
         if current:
-            path = str(Path(current).resolve())
+            path = media_key(current)
             if path in self.video_files:
                 return self.video_files.index(path)
         return self.currentRow()
@@ -150,7 +174,7 @@ class PlaylistWidget(QListWidget):
         return len(self.video_files)
 
     def remove_path(self, file_path: str) -> bool:
-        file_path = str(Path(file_path).resolve())
+        file_path = media_key(file_path)
         if file_path not in self.video_files:
             return False
         return self.remove_video(self.video_files.index(file_path))

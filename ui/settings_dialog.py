@@ -6,6 +6,8 @@
 from pathlib import Path
 
 from PyQt6.QtCore import (
+    QDate,
+    QDateTime,
     QEvent,
     QPointF,
     QRectF,
@@ -31,6 +33,7 @@ from PyQt6.QtWidgets import (
 from core import autostart
 from core.folder_playlist import find_videos
 from core.media_formats import VIDEO_EXTENSIONS
+from core.version import APP_VERSION
 from ui.glass import GlassPanel
 from ui.anim import SmoothAnimation
 from ui.glass_button import GlassLook, paint_glass, paint_glass_shadow
@@ -220,9 +223,10 @@ class SettingsDialog(QDialog):
     WIDTH = 600
     history_cleared = pyqtSignal()
 
-    def __init__(self, settings, parent=None):
+    def __init__(self, settings, parent=None, updates=None):
         super().__init__(parent)
         self.settings = settings
+        self.updates = updates  # UpdateChecker: кнопка «Проверить»
         self._folder_updates = []  # обновить подписи папок при смене языка
         self.setWindowFlags(
             Qt.WindowType.Dialog
@@ -308,7 +312,11 @@ class SettingsDialog(QDialog):
         bind(label, "setText", text)
         label.setObjectName("row_label")
         labels.addWidget(label)
-        if hint:
+        if isinstance(hint, QLabel):  # подсказка с меняющимся текстом (не bind)
+            hint.setObjectName("hint")
+            hint.setWordWrap(True)
+            labels.addWidget(hint)
+        elif hint:
             hint_label = QLabel()
             bind(hint_label, "setText", hint)
             hint_label.setObjectName("hint")
@@ -359,6 +367,8 @@ class SettingsDialog(QDialog):
             "skip_seconds", [("5 с", 5), ("10 с", 10), ("15 с", 15), ("30 с", 30)]))
         self._row(card, "Когда видео закончилось", self._segmented(
             "on_end", [("Стоп", "stop"), ("Следующее", "next"), ("Повтор", "repeat")]))
+        self._row(card, "Пауза по клику на видео", self._toggle("click_to_pause"),
+                  "Двойной клик — полный экран, колесо мыши — громкость")
 
         card = self._section(layout, "Звук")
         self._row(card, "Запоминать громкость", self._toggle("remember_volume"),
@@ -374,6 +384,14 @@ class SettingsDialog(QDialog):
         self._row(card, "Фон под цвета видео", self._toggle("ambient_background"),
                   "Цветные пятна фона подстраиваются под картинку")
 
+        card = self._section(layout, "Субтитры")
+        self._row(card, "Размер текста", self._segmented(
+            "subtitle_size", [("Мелкий", "small"), ("Средний", "medium"), ("Крупный", "large")]))
+        self._row(card, "Подложка под текстом", self._toggle("subtitle_background"),
+                  "Без неё — текст с чёрной обводкой")
+        self._row(card, "Файлы рядом с видео", self._toggle("subtitle_autoload"),
+                  "«Фильм.srt» рядом с «Фильм.mkv» включится сам")
+
         card = self._section(layout, "Полноэкранный режим")
         self._row(card, "Прятать панель и курсор", self._segmented(
             "fullscreen_hide_seconds", [("2 с", 2), ("3 с", 3), ("5 с", 5), ("Никогда", 0)]),
@@ -386,6 +404,8 @@ class SettingsDialog(QDialog):
                   "Новые файлы из папки сами появятся в очереди")
         self._row(card, "Порядок в очереди", self._segmented(
             "folder_sort", [("По имени", "name"), ("По дате", "date")]))
+        self._row(card, "Запоминать очередь", self._toggle("remember_queue"),
+                  "Добавленные вручную видео останутся после перезапуска")
 
         card = self._section(layout, "Система")
         startup = ToggleSwitch(autostart.is_enabled())
@@ -394,6 +414,16 @@ class SettingsDialog(QDialog):
         self._row(card, "Запускать вместе с Windows", startup,
                   "Lucent откроется при входе в систему")
 
+        card = self._section(layout, "Обновления")
+        if self.updates is not None:
+            # Версия, под ней — итог проверки; кнопка всегда «Проверить», как в других программах
+            self.update_status = QLabel()
+            self._update_state = "idle"
+            self._show_update_status()
+            self.check_button = self._pill("Проверить обновления", self._check_updates)
+            self._row(card, f"Lucent {APP_VERSION}", self.check_button, self.update_status)
+            self.updates.finished.connect(self._on_update_checked)
+
         card = self._section(layout, "История")
         self.clear_button = self._pill("Очистить", self._clear_history)
         self.clear_button.setObjectName("danger")
@@ -401,6 +431,8 @@ class SettingsDialog(QDialog):
                   "Места остановки во всех видео")
 
     def _on_setting_changed(self, key, _value):
+        if key == "language" and self.updates is not None:
+            self._show_update_status()
         if key == "language":  # bind-надписи уже переведены MainWindow; остались папки
             for refresh in self._folder_updates:
                 refresh()
@@ -466,6 +498,40 @@ class SettingsDialog(QDialog):
             autostart.set_enabled(enabled)
         except OSError as e:
             QMessageBox.warning(self, "Lucent", tr("Не удалось изменить автозапуск:\n{}").format(e))
+
+    def _check_updates(self):
+        self.check_button.setEnabled(False)
+        self._update_state = "checking"
+        self._show_update_status()
+        self.updates.check(manual=True)
+
+    def _on_update_checked(self, status: str):
+        self.check_button.setEnabled(True)
+        self._update_state = status
+        self._show_update_status()
+
+    def _show_update_status(self):
+        """Итог проверки под версией; до проверки — когда проверяли в последний раз"""
+        state = self._update_state
+        if state == "checking":
+            text = tr("Проверяю…")
+        elif state == "latest":
+            text = tr("Установлена последняя версия")
+        elif state in ("available", "skipped"):
+            text = tr("Доступна версия {}").format(self.updates.latest_version)
+        elif state == "error":
+            text = tr("Не удалось проверить: нет соединения")
+        else:
+            checked = self.settings.get("last_update_check")
+            if not checked:
+                text = tr("Ещё не проверялось")
+            else:
+                when = QDateTime.fromSecsSinceEpoch(checked)
+                if when.date() == QDate.currentDate():
+                    text = tr("Проверено: сегодня в {}").format(when.toString("HH:mm"))
+                else:
+                    text = tr("Проверено: {}").format(when.toString("dd.MM.yyyy"))
+        self.update_status.setText(text)
 
     def _clear_history(self):
         answer = QMessageBox.question(

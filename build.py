@@ -16,8 +16,7 @@ from pathlib import Path
 import PyInstaller.__main__
 
 from core.media_formats import VIDEO_EXTENSIONS
-
-APP_VERSION = "1.0.3"
+from core.version import APP_VERSION  # версия — в core/version.py: её знает и сама программа
 
 ROOT = Path(__file__).resolve().parent
 ICON = ROOT / "resources" / "icons" / "lucent.ico"

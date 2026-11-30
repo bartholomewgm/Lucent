@@ -31,6 +31,11 @@ class Icons:
     CIRCLE_ARROW = "circle_arrow"  # круговая стрелка по часовой
     MINI_PLAYER = "mini_player"
     EXPAND = "expand"  # стрелка выходит из окна: вернуть в большое окно
+    SUBTITLES = "subtitles"
+    AUDIO_TRACKS = "audio_tracks"  # наушники: выбор звуковой дорожки
+    SNAPSHOT = "snapshot"          # фотоаппарат: снимок кадра
+    LINK = "link"                  # звенья цепи: открыть ссылку
+    SHUFFLE = "shuffle"
     MINIMIZE = "minimize"
     MAXIMIZE = "maximize"
     RESTORE = "restore"
@@ -105,6 +110,57 @@ def _mini_player() -> QPainterPath:
     return path
 
 
+def _subtitles() -> QPainterPath:
+    """Экран с двумя строками текста внизу"""
+    path = QPainterPath()
+    path.addRoundedRect(QRectF(2.5, 4.5, 19, 15), 3, 3)
+    path.addPath(_lines([(6.5, 12.5), (10, 12.5)], [(12.5, 12.5), (17.5, 12.5)],
+                        [(6.5, 15.8), (14, 15.8)], [(16.5, 15.8), (17.5, 15.8)]))
+    return path
+
+
+def _headphones() -> QPainterPath:
+    path = QPainterPath()
+    path.arcMoveTo(QRectF(4, 4, 16, 17), 180)
+    path.arcTo(QRectF(4, 4, 16, 17), 180, -180)
+    path.addRoundedRect(QRectF(3.5, 13, 4.5, 7), 1.6, 1.6)
+    path.addRoundedRect(QRectF(16, 13, 4.5, 7), 1.6, 1.6)
+    return path
+
+
+def _snapshot() -> QPainterPath:
+    path = QPainterPath()
+    path.moveTo(2.5, 9)
+    path.lineTo(2.5, 18)
+    path.quadTo(2.5, 19.5, 4, 19.5)
+    path.lineTo(20, 19.5)
+    path.quadTo(21.5, 19.5, 21.5, 18)
+    path.lineTo(21.5, 9)
+    path.quadTo(21.5, 7.5, 20, 7.5)
+    path.lineTo(16.5, 7.5)
+    path.lineTo(15, 5)
+    path.lineTo(9, 5)
+    path.lineTo(7.5, 7.5)
+    path.lineTo(4, 7.5)
+    path.quadTo(2.5, 7.5, 2.5, 9)
+    path.addEllipse(QPointF(12, 13.2), 3.6, 3.6)
+    return path
+
+
+def _link() -> QPainterPath:
+    """Два звена цепи наискосок"""
+    path = QPainterPath()
+    path.addRoundedRect(QRectF(2.5, 9, 11, 6), 3, 3)
+    path.addRoundedRect(QRectF(10.5, 9, 11, 6), 3, 3)
+    return QTransform().translate(12, 12).rotate(-45).translate(-12, -12).map(path)
+
+
+def _shuffle() -> QPainterPath:
+    return _lines([(3, 7), (7, 7), (15, 17), (20, 17)], [(3, 17), (7, 17), (9.5, 13.9)],
+                  [(12.5, 10.1), (15, 7), (20, 7)],
+                  [(17.5, 4.5), (20, 7), (17.5, 9.5)], [(17.5, 14.5), (20, 17), (17.5, 19.5)])
+
+
 def _rect_path(rect: QRectF) -> QPainterPath:
     path = QPainterPath()
     path.addRect(rect)
@@ -142,6 +198,11 @@ _OUTLINED = {
     Icons.SETTINGS: _gear,
     Icons.CIRCLE_ARROW: _circle_arrow,
     Icons.MINI_PLAYER: _mini_player,
+    Icons.SUBTITLES: _subtitles,
+    Icons.AUDIO_TRACKS: _headphones,
+    Icons.SNAPSHOT: _snapshot,
+    Icons.LINK: _link,
+    Icons.SHUFFLE: _shuffle,
     Icons.EXPAND: lambda: _lines([(11, 4), (6.5, 4), (4, 6.5), (4, 17.5), (6.5, 20), (17.5, 20), (20, 17.5), (20, 13)],
                                  [(12, 12), (20, 4)], [(14.5, 4), (20, 4), (20, 9.5)]),
     Icons.MINIMIZE: lambda: _lines([(3, 12), (21, 12)]),

@@ -15,3 +15,6 @@ dist/
 
 # Заметки для Claude Code — только локально
 CLAUDE.md
+
+# Тестовые видео (tests/media.py создаёт их сам)
+tests/.media/

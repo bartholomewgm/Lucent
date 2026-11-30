@@ -103,6 +103,11 @@ class FullscreenControls(GlassPanel):
         self.next_button = make_control_btn(Icons.NEXT, 40, OVERLAY)
         bind(self.next_button, "setToolTip", "Следующее (N)")
 
+        self.audio_button = make_icon_btn(Icons.AUDIO_TRACKS, 38, OVERLAY)
+        bind(self.audio_button, "setToolTip", "Звуковая дорожка (B)")
+        self.audio_button.hide()
+        self.subtitle_button = make_icon_btn(Icons.SUBTITLES, 38, OVERLAY)
+        bind(self.subtitle_button, "setToolTip", "Субтитры (C)")
         self.exit_button = make_icon_btn(Icons.EXIT_FULLSCREEN, 38, OVERLAY)
         bind(self.exit_button, "setToolTip", "Выйти из полного экрана (Esc)")
 
@@ -111,6 +116,8 @@ class FullscreenControls(GlassPanel):
         right_layout = QHBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.addStretch()
+        right_layout.addWidget(self.audio_button)
+        right_layout.addWidget(self.subtitle_button)
         right_layout.addWidget(self.exit_button)
 
         buttons_row = QHBoxLayout()

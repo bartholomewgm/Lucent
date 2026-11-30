@@ -13,10 +13,10 @@ from ctypes import wintypes
 
 from PyQt6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QCursor, QGuiApplication, QKeySequence, QPainter, QShortcut
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QSlider, QVBoxLayout, QWidget
 
 from core.i18n import bind
-from ui.controls import SeekSlider, SkipButton, control_styles, make_icon_btn, make_play_btn
+from ui.controls import SeekSlider, SkipButton, control_styles, make_control_btn, make_icon_btn, make_play_btn
 from ui.glass import GlassPanel, paint_halo
 from ui.icons import Icons
 from ui.styles import OVERLAY
@@ -71,6 +71,8 @@ class MiniControls(GlassPanel):
     """Панель управления: появляется, когда курсор над мини-плеером"""
 
     HEIGHT = 84
+    VOLUME_WIDTH = 64
+    WIDE_ENOUGH = 420  # уже — без ползунка громкости
 
     def __init__(self, parent, skip_seconds: int):
         super().__init__(parent, radius=16, tint_alpha=170, palette=OVERLAY)
@@ -79,20 +81,38 @@ class MiniControls(GlassPanel):
         self.position_slider.setRange(0, 0)
         self.position_slider.setFixedHeight(14)
 
+        self.prev_button = make_control_btn(Icons.PREVIOUS, 34, OVERLAY)
+        bind(self.prev_button, "setToolTip", "Предыдущее (P)")
         self.rewind_button = SkipButton(skip_seconds, forward=False, palette=OVERLAY)
         self.play_button = make_play_btn(OVERLAY)
         self.play_button.setFixedSize(40, 40)
         self.play_button.icon_size_px = 18
         self.skip_button = SkipButton(skip_seconds, forward=True, palette=OVERLAY)
+        self.next_button = make_control_btn(Icons.NEXT, 34, OVERLAY)
+        bind(self.next_button, "setToolTip", "Следующее (N)")
+
+        # Звук слева; справа — пустое место той же ширины, чтобы кнопки стояли по центру
+        self.mute_button = make_icon_btn(Icons.VOLUME, 32, OVERLAY)
+        bind(self.mute_button, "setToolTip", "Без звука (M)")
+        self.volume_slider = QSlider(Qt.Orientation.Horizontal)
+        self.volume_slider.setRange(0, 100)
+        self.volume_slider.setFixedWidth(self.VOLUME_WIDTH)
+        bind(self.volume_slider, "setToolTip", "Громкость (↑/↓)")
+        sound = QHBoxLayout()
+        sound.setSpacing(4)
+        sound.addWidget(self.mute_button)
+        sound.addWidget(self.volume_slider)
+        self._balance = QWidget()
 
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(8)
+        row.setSpacing(6)
+        row.addLayout(sound)
         row.addStretch()
-        row.addWidget(self.rewind_button)
-        row.addWidget(self.play_button)
-        row.addWidget(self.skip_button)
+        for button in (self.prev_button, self.rewind_button, self.play_button, self.skip_button, self.next_button):
+            row.addWidget(button)
         row.addStretch()
+        row.addWidget(self._balance)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 6, 12, 8)
@@ -100,6 +120,21 @@ class MiniControls(GlassPanel):
         layout.addWidget(self.position_slider)
         layout.addLayout(row)
         self.setStyleSheet(control_styles(OVERLAY))
+
+    def resizeEvent(self, event):
+        # Узкий мини-плеер: ползунку громкости нет места — остаётся кнопка звука
+        wide = self.width() >= self.WIDE_ENOUGH
+        self.volume_slider.setVisible(wide)
+        self._balance.setFixedWidth(32 + (self.VOLUME_WIDTH + 4 if wide else 0))
+        super().resizeEvent(event)
+
+    def set_muted(self, muted: bool):
+        self.mute_button.set_icon(Icons.MUTE if muted else Icons.VOLUME)
+
+    def set_volume(self, value: int):
+        self.volume_slider.blockSignals(True)
+        self.volume_slider.setValue(value)
+        self.volume_slider.blockSignals(False)
 
 
 class MiniPlayer(QWidget):

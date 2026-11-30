@@ -100,4 +100,88 @@ Item {
             maskSpreadAtMin: 1.0          // мягкий край маски — без «лесенки»
         }
     }
+
+    // ----- Субтитры: внизу видимой картинки, размер — от её высоты -----
+
+    property string subtitleText: ""      // стилизованный текст (курсив, цвет…)
+    property real subtitleScale: 1.0      // мелкий / средний / крупный
+    property bool subtitleBackground: true
+    property string fontFamily: "Inter"
+    // Пусто, пока видео нет: субтитры не висят над подложкой
+    readonly property real subtitleSize: Math.max(13, root.pictureRect.height * 0.048 * root.subtitleScale)
+
+    Item {
+        id: subtitleArea
+        x: root.pictureRect.x
+        y: root.pictureRect.y
+        width: root.pictureRect.width
+        height: root.pictureRect.height
+        visible: root.subtitleText !== "" && root.hasVideo
+
+        Rectangle {
+            anchors.centerIn: subtitleLabel
+            width: subtitleLabel.paintedWidth + root.subtitleSize * 0.9
+            height: subtitleLabel.paintedHeight + root.subtitleSize * 0.35
+            radius: root.subtitleSize * 0.3
+            color: "#b3000000"
+            visible: root.subtitleBackground
+        }
+
+        Text {
+            id: subtitleLabel
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Math.max(8, parent.height * 0.06)
+            width: Math.min(implicitWidth, parent.width * 0.9)
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+            textFormat: Text.StyledText
+            text: root.subtitleText
+            color: "white"
+            font.family: root.fontFamily
+            font.pixelSize: root.subtitleSize
+            font.weight: Font.Medium
+            // Без подложки — чёрная обводка, чтобы читалось на светлом кадре
+            style: root.subtitleBackground ? Text.Normal : Text.Outline
+            styleColor: "black"
+        }
+    }
+
+    // ----- Короткие сообщения: «Субтитры: English», «Задержка: +50 мс» -----
+
+    property string osdText: ""
+
+    function showMessage(text) {
+        root.osdText = text
+        osd.opacity = 1
+        osdTimer.restart()
+    }
+
+    Rectangle {
+        id: osd
+        x: root.pictureRect.x + Math.max(12, root.subtitleSize * 0.6)
+        y: root.pictureRect.y + Math.max(12, root.subtitleSize * 0.6)
+        width: osdLabel.paintedWidth + 28
+        height: osdLabel.paintedHeight + 14
+        radius: height / 2
+        color: "#b3000000"
+        opacity: 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 220 } }
+
+        Text {
+            id: osdLabel
+            anchors.centerIn: parent
+            text: root.osdText
+            color: "white"
+            font.family: root.fontFamily
+            font.pixelSize: Math.max(13, Math.min(22, root.subtitleSize * 0.7))
+        }
+
+        Timer {
+            id: osdTimer
+            interval: 1600
+            onTriggered: osd.opacity = 0
+        }
+    }
 }
