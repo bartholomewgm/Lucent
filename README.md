@@ -42,6 +42,7 @@
 - **Очередь** — порядок меняется перетаскиванием, можно перемешать; остаётся после перезапуска
 - **Обновления** — Lucent сам сообщит, когда выйдет новая версия
 - **Свойства видео** — разрешение, частота кадров, кодеки, битрейт, звук
+- **Улучшение картинки** — резкость без ореолов, сглаживание полос на градиентах и режим для аниме на нейросети Anime4K: чище линии и чётче при увеличении
 - **Формат картинки и скорость** — Авто, 16:9, 4:3, 21:9, растянуть; скорость от 0.5x до 2x
 - **Удобно с клавиатуры** — горячие клавиши почти на всё
 - **Русский, українська, English** — язык меняется на лету
@@ -136,4 +137,4 @@ Lucent — свободная программа под лицензией [GNU 
 
 © 2026 bartholomewgm. Исходный код — в этом репозитории.
 
-Внутри используются: [Qt](https://www.qt.io) и [PyQt6](https://riverbankcomputing.com/software/pyqt/) (GPL v3 / LGPL v3), [FFmpeg](https://ffmpeg.org) в составе Qt Multimedia (LGPL v2.1+), шрифт [Inter](https://rsms.me/inter/) (SIL Open Font License 1.1).
+Внутри используются: [Qt](https://www.qt.io) и [PyQt6](https://riverbankcomputing.com/software/pyqt/) (GPL v3 / LGPL v3), [FFmpeg](https://ffmpeg.org) в составе Qt Multimedia (LGPL v2.1+), шрифт [Inter](https://rsms.me/inter/) (SIL Open Font License 1.1), шейдеры [Anime4K](https://github.com/bloc97/Anime4K) для режима аниме (MIT) и алгоритм резкости [AMD FidelityFX CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) (MIT).

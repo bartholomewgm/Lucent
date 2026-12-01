@@ -9,7 +9,9 @@ from PyQt6.QtCore import (
     QDate,
     QDateTime,
     QEvent,
+    QPoint,
     QPointF,
+    QRect,
     QRectF,
     QSize,
     Qt,
@@ -89,6 +91,93 @@ class ToggleSwitch(QAbstractButton):
         x = 3 + (rect.width() - knob - 6) * t
         p.setBrush(QColor("white"))
         p.drawEllipse(QRectF(x, 3, knob, knob))
+
+
+class PercentSlider(QWidget):
+    """Ползунок 0…100 % с подписью справа («Выкл» на нуле). Значение меняется сразу,
+    пока тянут, — результат видно на видео. Колесо мыши не трогает: окно настроек прокручивается"""
+
+    changed = pyqtSignal(int)
+    TRACK_WIDTH = 150
+    KNOB = 18
+
+    def __init__(self, value: int = 0):
+        super().__init__()
+        self._value = max(0, min(100, int(value)))
+        self.setFixedHeight(28)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.label = QLabel()
+        self.label.setObjectName("slider_value")
+        self.label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.label.setFixedWidth(44)
+        self.label.setParent(self)
+        self.setFixedWidth(self.TRACK_WIDTH + 8 + self.label.width())
+        self._update_label()
+
+    def value(self) -> int:
+        return self._value
+
+    def set_value(self, value: int):
+        value = max(0, min(100, int(round(value))))
+        if value != self._value:
+            self._value = value
+            self._update_label()
+            self.update()
+            self.changed.emit(value)
+
+    def retranslate(self):
+        self._update_label()
+
+    def _update_label(self):
+        self.label.setText(tr("Выкл") if self._value == 0 else f"{self._value}%")
+
+    def resizeEvent(self, event):
+        self.label.setGeometry(self.TRACK_WIDTH + 8, 0, self.label.width(), self.height())
+
+    def _track(self) -> QRectF:
+        half = self.KNOB / 2
+        return QRectF(half, self.height() / 2 - 2, self.TRACK_WIDTH - self.KNOB, 4)
+
+    def _value_at(self, x: float) -> int:
+        track = self._track()
+        return round((x - track.left()) / track.width() * 100)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.set_value(self._value_at(event.position().x()))  # клик — сразу туда
+
+    def mouseMoveEvent(self, event):
+        if event.buttons() & Qt.MouseButton.LeftButton:
+            self.set_value(self._value_at(event.position().x()))
+
+    def keyPressEvent(self, event):
+        step = {Qt.Key.Key_Left: -5, Qt.Key.Key_Down: -5, Qt.Key.Key_Right: 5, Qt.Key.Key_Up: 5}.get(event.key())
+        if step is None:
+            super().keyPressEvent(event)
+        else:
+            self.set_value(self._value + step)
+
+    def wheelEvent(self, event):
+        event.ignore()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        track = self._track()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(T.color("toggle_off"))
+        p.drawRoundedRect(track, 2, 2)
+        x = track.left() + track.width() * self._value / 100
+        if self._value > 0:
+            p.setBrush(T.color("accent"))
+            p.drawRoundedRect(QRectF(track.left(), track.top(), x - track.left(), track.height()), 2, 2)
+        knob = QRectF(x - self.KNOB / 2, self.height() / 2 - self.KNOB / 2, self.KNOB, self.KNOB)
+        p.setBrush(QColor(0, 0, 0, 40))  # мягкая тень
+        p.drawEllipse(knob.translated(0, 1))
+        p.setBrush(QColor("white"))
+        p.setPen(QPen(QColor(0, 0, 0, 30), 0.8))  # на светлой теме ручка не сливается с фоном
+        p.drawEllipse(knob)
 
 
 class Segment(QPushButton):
@@ -222,6 +311,10 @@ class SettingsDialog(QDialog):
     """Стеклянное окно настроек"""
 
     WIDTH = 600
+    HEIGHT = 640           # по умолчанию — дальше прокрутка; размер меняют за края
+    MIN_SIZE = (520, 320)
+    EDGE = 8               # ширина «ручки» у края окна, за которую тянут
+    CORNER = 28            # у края ближе этого к углу — тянется угол (скругление 26)
     history_cleared = pyqtSignal()
 
     def __init__(self, settings, parent=None, updates=None):
@@ -235,8 +328,9 @@ class SettingsDialog(QDialog):
             | Qt.WindowType.NoDropShadowWindowHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setFixedWidth(self.WIDTH)
+        self.setMinimumSize(*self.MIN_SIZE)
         self._drag_from = None
+        self._resizing = None  # (края, курсор и геометрия при нажатии), пока тянут за край
 
         self.panel = GlassPanel(self, radius=26, tint_alpha=248)
         outer = QVBoxLayout(self)
@@ -268,10 +362,15 @@ class SettingsDialog(QDialog):
         # Тему меняют прямо здесь — перекрашиваемся сразу (MainWindow уже сменил палитру)
         settings.changed.connect(self._on_setting_changed)
 
+        # Размер: запомненный или по умолчанию, но не больше экрана
         screen = (parent or self).screen().availableGeometry()
-        max_content = screen.height() - 160
-        scroll.setMinimumHeight(min(content.sizeHint().height(), max_content))
-        self.setMaximumHeight(screen.height() - 40)
+        natural = content.sizeHint().height() + 90  # всё содержимое без прокрутки
+        width = settings.get("settings_width") or self.WIDTH
+        height = settings.get("settings_height") or min(self.HEIGHT, natural)
+        self.resize(min(width, screen.width() - 40), min(height, screen.height() - 40))
+        # Тянуть за края: панель занимает всё окно, поэтому края ловим на ней
+        self.panel.setMouseTracking(True)
+        self.panel.installEventFilter(self)
 
     # ----- Построение -----
 
@@ -387,6 +486,16 @@ class SettingsDialog(QDialog):
         self._row(card, "Фон под цвета видео", self._toggle("ambient_background"),
                   "Цветные пятна фона подстраиваются под картинку")
 
+        card = self._section(layout, "Улучшение картинки")
+        sharpness = PercentSlider(self.settings.get("sharpness_level"))
+        sharpness.changed.connect(lambda value: self.settings.set("sharpness_level", value))
+        self._row(card, "FidelityFX CAS", sharpness, "Резкость без ореолов вокруг краёв")
+        self._row(card, "Debanding", self._toggle("deband"),
+                  "Сглаживает ступеньки на небе и в тёмных сценах")
+        self._row(card, "Anime4K", self._segmented(
+            "anime4k_mode", [("Выкл", "off"), ("Авто", "auto"), ("Всегда", "always")]),
+            "Нейросеть для аниме. «Авто» — сама решит")
+
         card = self._section(layout, "Субтитры")
         self._row(card, "Размер текста", self._segmented(
             "subtitle_size", [("Мелкий", "small"), ("Средний", "medium"), ("Крупный", "large")]))
@@ -449,6 +558,8 @@ class SettingsDialog(QDialog):
         if key == "language":  # bind-надписи уже переведены MainWindow; остались папки
             for refresh in self._folder_updates:
                 refresh()
+            for slider in self.findChildren(PercentSlider):
+                slider.retranslate()
         if key == "theme":
             self.setStyleSheet(self._styles())
             GlassLook.retheme_all()
@@ -555,6 +666,85 @@ class SettingsDialog(QDialog):
             bind(self.clear_button, "setText", "Очищено")
             self.clear_button.setEnabled(False)
 
+    # ----- Размер: тянуть за края и углы -----
+
+    def _edges_at(self, pos) -> Qt.Edge:
+        """Какие края окна под курсором (pos — в координатах окна)"""
+        edges = Qt.Edge(0)
+        if pos.x() < self.EDGE:
+            edges |= Qt.Edge.LeftEdge
+        elif pos.x() >= self.width() - self.EDGE:
+            edges |= Qt.Edge.RightEdge
+        if pos.y() < self.EDGE:
+            edges |= Qt.Edge.TopEdge
+        elif pos.y() >= self.height() - self.EDGE:
+            edges |= Qt.Edge.BottomEdge
+        # Углы скруглены и в самом углу прозрачны (мышь проходит насквозь) — угол тянут
+        # у края в пределах скругления
+        corner = self.CORNER
+        if edges & (Qt.Edge.LeftEdge | Qt.Edge.RightEdge):
+            if pos.y() < corner:
+                edges |= Qt.Edge.TopEdge
+            elif pos.y() >= self.height() - corner:
+                edges |= Qt.Edge.BottomEdge
+        if edges & (Qt.Edge.TopEdge | Qt.Edge.BottomEdge):
+            if pos.x() < corner:
+                edges |= Qt.Edge.LeftEdge
+            elif pos.x() >= self.width() - corner:
+                edges |= Qt.Edge.RightEdge
+        return edges
+
+    _CURSORS = {
+        Qt.Edge.LeftEdge: Qt.CursorShape.SizeHorCursor, Qt.Edge.RightEdge: Qt.CursorShape.SizeHorCursor,
+        Qt.Edge.TopEdge: Qt.CursorShape.SizeVerCursor, Qt.Edge.BottomEdge: Qt.CursorShape.SizeVerCursor,
+        Qt.Edge.LeftEdge | Qt.Edge.TopEdge: Qt.CursorShape.SizeFDiagCursor,
+        Qt.Edge.RightEdge | Qt.Edge.BottomEdge: Qt.CursorShape.SizeFDiagCursor,
+        Qt.Edge.RightEdge | Qt.Edge.TopEdge: Qt.CursorShape.SizeBDiagCursor,
+        Qt.Edge.LeftEdge | Qt.Edge.BottomEdge: Qt.CursorShape.SizeBDiagCursor,
+    }
+
+    def eventFilter(self, obj, event):
+        # startSystemResize у окна без системной рамки Windows не выполняет — тянем сами
+        kind = event.type()
+        if obj is self.panel and kind in (QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress,
+                                          QEvent.Type.MouseButtonRelease):
+            if kind == QEvent.Type.MouseMove and self._resizing is not None:
+                self._resize_to(event.globalPosition().toPoint())
+                return True
+            if kind == QEvent.Type.MouseButtonRelease and self._resizing is not None:
+                self._resizing = None
+                return True
+            edges = self._edges_at(self.panel.mapTo(self, event.position().toPoint()))
+            if kind == QEvent.Type.MouseMove and not event.buttons():
+                if edges:
+                    self.panel.setCursor(self._CURSORS[edges])
+                else:
+                    self.panel.unsetCursor()
+            elif kind == QEvent.Type.MouseButtonPress and edges and event.button() == Qt.MouseButton.LeftButton:
+                self._resizing = (edges, event.globalPosition().toPoint(), self.geometry())
+                return True
+        return super().eventFilter(obj, event)
+
+    def _resize_to(self, cursor):
+        edges, start, geo = self._resizing
+        dx, dy = cursor.x() - start.x(), cursor.y() - start.y()
+        min_w, min_h = self.MIN_SIZE
+        left, top, right, bottom = geo.left(), geo.top(), geo.right(), geo.bottom()
+        if edges & Qt.Edge.LeftEdge:
+            left = min(left + dx, right - min_w + 1)
+        if edges & Qt.Edge.RightEdge:
+            right = max(right + dx, left + min_w - 1)
+        if edges & Qt.Edge.TopEdge:
+            top = min(top + dy, bottom - min_h + 1)
+        if edges & Qt.Edge.BottomEdge:
+            bottom = max(bottom + dy, top + min_h - 1)
+        self.setGeometry(QRect(QPoint(left, top), QPoint(right, bottom)))
+
+    def done(self, result):
+        self.settings.set("settings_width", self.width())
+        self.settings.set("settings_height", self.height())
+        super().done(result)
+
     # ----- Перетаскивание окна за любое пустое место -----
 
     def mousePressEvent(self, event):
@@ -580,6 +770,7 @@ class SettingsDialog(QDialog):
             QWidget#card {{ background-color: {T.card}; border-radius: 16px; }}
             QLabel#row_label {{ color: {T.text}; font-size: 13px; }}
             QLabel#hint {{ color: {T.text_sub}; font-size: 12px; }}
+            QLabel#slider_value {{ color: {T.text_sub}; font-size: 13px; }}
             QWidget#segmented {{ background-color: {T.segmented}; border-radius: 10px; }}
             QPushButton#segment {{
                 background: transparent; color: {T.text_sub}; border: none;

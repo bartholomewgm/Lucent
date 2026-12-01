@@ -18,6 +18,25 @@ Item {
     // при обрезке sourceRect меняется, и решение «обрезать или нет» зациклилось бы
     property real videoAspect: 0
     readonly property bool hasVideo: video.sourceRect.width > 0
+    // Улучшение картинки: резкость (< 0 — выкл, 0…1 — сила) и дебандинг (полосы на градиентах).
+    // Шейдер не загрузился — показываем видео как есть
+    property real sharpness: -1
+    property bool deband: false
+    readonly property bool shaderReady: enhanced.status !== ShaderEffect.Error
+    // Режим для аниме (Anime4K, ui/Anime4K.qml): нейросеть работает в размере самого видео.
+    // Видео больше 1080p — не трогаем (слишком тяжело). Увеличение ×2 — только если
+    // картинка на экране больше видео хотя бы в 1,2 раза, как в mpv
+    property bool anime: false
+    readonly property real dpr: Screen.devicePixelRatio
+    readonly property real nativeScaleX: video.contentRect.width > 0 ? video.sourceRect.width / video.contentRect.width : 1
+    readonly property real nativeScaleY: video.contentRect.height > 0 ? video.sourceRect.height / video.contentRect.height : 1
+    readonly property size animeSize: Qt.size(Math.round(pictureInVideo.width * nativeScaleX),
+                                              Math.round(pictureInVideo.height * nativeScaleY))
+    readonly property bool animeActive: anime && shaderReady && hasVideo && animeSize.width > 0
+                                        && animeSize.height > 0 && video.sourceRect.height <= 1088
+    readonly property bool animeUpscale: animeActive && pictureInVideo.width * dpr > animeSize.width * 1.2
+                                         && pictureInVideo.height * dpr > animeSize.height * 1.2
+    readonly property bool enhance: (sharpness >= 0 || deband || animeActive) && shaderReady
     // «Авто»: если пропорции области почти совпадают с видео (до 8%), чуть подрезаем
     // края вместо тонких полос; при большой разнице (4:3 на широком) оставляем поля
     readonly property real maxSmartCrop: 1.08
@@ -63,11 +82,68 @@ Item {
                     : VideoOutput.PreserveAspectFit
         }
 
-        // Полноразмерный снимок для скругления; при скруглении прячет само видео
+        // Полноразмерный снимок для скругления и улучшения; тогда само видео спрятано
         ShaderEffectSource {
             id: fullPicture
             anchors.fill: video
             sourceItem: video
+            hideSource: root.rounded || root.enhance
+            live: true
+            visible: false
+            // Для Anime4K — в размере самого видео (картинка пиксель в пиксель), иначе — экрана
+            textureSize: root.animeActive ? Qt.size(Math.round(video.width * root.nativeScaleX),
+                                                    Math.round(video.height * root.nativeScaleY))
+                                          : Qt.size(0, 0)
+        }
+
+        // Видимая часть картинки в uv снимка — для Anime4K и чтения его результата
+        readonly property vector4d pictureUv: video.width > 0 && video.height > 0
+            ? Qt.vector4d(root.pictureInVideo.x / video.width, root.pictureInVideo.y / video.height,
+                          root.pictureInVideo.width / video.width, root.pictureInVideo.height / video.height)
+            : Qt.vector4d(0, 0, 1, 1)
+
+        Anime4K {
+            id: anime4k
+            active: root.animeActive
+            upscale: root.animeUpscale
+            source: fullPicture
+            picture: frame.pictureUv
+            inputSize: root.animeSize
+        }
+
+        // Улучшение картинки (shaders/enhance.frag). В окне — всегда источник для скругления
+        // через enhancedPicture (выключено — шейдер пропускает картинку как есть); на весь
+        // экран — рисуется само вместо видео, только когда включено. Не переключать
+        // layer.enabled и источник MultiEffect на ходу: выкл+вкл в одном такте (или выход из
+        // полного экрана) оставляли маску с пустой текстурой — картинка пропадала
+        ShaderEffect {
+            id: enhanced
+            objectName: "enhanced"
+            anchors.fill: video
+            visible: root.shaderReady && (root.rounded || root.enhance)
+            property variant source: fullPicture
+            property size texel: Qt.size(1 / Math.max(1, width * root.dpr), 1 / Math.max(1, height * root.dpr))
+            // Картинка без полей, на полпикселя внутрь — чтобы не цеплять прозрачные поля
+            property vector4d bounds: width > 0 && height > 0
+                ? Qt.vector4d(root.pictureInVideo.x / width + texel.width / 2,
+                              root.pictureInVideo.y / height + texel.height / 2,
+                              (root.pictureInVideo.x + root.pictureInVideo.width) / width - texel.width / 2,
+                              (root.pictureInVideo.y + root.pictureInVideo.height) / height - texel.height / 2)
+                : Qt.vector4d(0, 0, 1, 1)
+            property real sharpness: root.sharpness
+            property real smoothing: root.deband ? 1 : 0
+            property real anime: root.animeUpscale ? 2 : root.animeActive ? 1 : 0
+            property vector4d picture: frame.pictureUv
+            property variant animeRestored: anime4k.restored
+            property variant animeUpscaled: anime4k.upscaled
+            fragmentShader: "shaders/enhance.frag.qsb"
+        }
+
+        // Снимок улучшенной картинки для скругления; в окне прячет сам эффект
+        ShaderEffectSource {
+            id: enhancedPicture
+            anchors.fill: video
+            sourceItem: enhanced
             hideSource: root.rounded
             live: true
             visible: false
@@ -92,7 +168,7 @@ Item {
         MultiEffect {
             id: picture
             anchors.fill: video
-            source: fullPicture
+            source: root.shaderReady ? enhancedPicture : fullPicture
             visible: root.rounded
             maskEnabled: true
             maskSource: maskShape

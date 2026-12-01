@@ -112,6 +112,12 @@ class VideoFrame(QQuickWidget):
         self.rootObject().setProperty("subtitleScale", SUBTITLE_SCALES.get(size, 1.0))
         self.rootObject().setProperty("subtitleBackground", background)
 
+    def set_enhancement(self, sharpness: int, deband: bool, anime: bool = False):
+        """Улучшение картинки: резкость 0…100 % (0 — выкл), дебандинг и режим для аниме"""
+        self.rootObject().setProperty("sharpness", sharpness / 100 if sharpness > 0 else -1.0)
+        self.rootObject().setProperty("deband", deband)
+        self.rootObject().setProperty("anime", anime)
+
     def show_next_episode(self, title: str, heading: str, watch: str, cancel: str):
         root = self.rootObject()
         for name, value in (("nextHeading", heading), ("nextWatchText", watch),

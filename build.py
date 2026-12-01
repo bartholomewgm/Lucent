@@ -89,6 +89,8 @@ def main():
         "--add-data", f"{ICON};resources/icons",
         "--add-data", f"{ROOT / 'resources' / 'fonts'};resources/fonts",
         "--add-data", f"{ROOT / 'ui' / 'video.qml'};ui",
+        "--add-data", f"{ROOT / 'ui' / 'Anime4K.qml'};ui",
+        "--add-data", f"{ROOT / 'ui' / 'shaders'};ui/shaders",  # .qsb и лицензия Anime4K
         "--distpath", str(DIST),
         "--workpath", str(BUILD),
         "--specpath", str(BUILD),

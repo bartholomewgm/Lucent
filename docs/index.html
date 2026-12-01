@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lucent — видеоплеер для Windows</title>
+<meta name="description" content="Lucent — бесплатный видеоплеер для Windows в стиле Liquid Glass: субтитры, сериалы, мини-плеер, улучшение картинки и Anime4K.">
+<meta property="og:title" content="Lucent — видеоплеер для Windows">
+<meta property="og:description" content="Бесплатный видеоплеер в стиле Liquid Glass: субтитры, сериалы, мини-плеер, улучшение картинки и Anime4K.">
+<meta property="og:image" content="https://bartholomewgm.github.io/Lucent/screenshot-gradient.png">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#120c2e">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<style>
+  @font-face { font-family: "Inter"; src: url("assets/fonts/Inter-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Inter"; src: url("assets/fonts/Inter-SemiBold.ttf") format("truetype"); font-weight: 600; font-display: swap; }
+  @font-face { font-family: "Inter"; src: url("assets/fonts/Inter-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+
+  :root {
+    --bg: #0d0a24;
+    --text: #f4f2ff;
+    --sub: rgba(232, 228, 255, 0.68);
+    --faint: rgba(232, 228, 255, 0.45);
+    --glass: rgba(255, 255, 255, 0.06);
+    --glass-strong: rgba(255, 255, 255, 0.10);
+    --line: rgba(255, 255, 255, 0.12);
+    --accent: #3b82f6;
+    --accent-2: #8b5cf6;
+    --radius: 22px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    font-size: 17px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  /* Цветные пятна фона — как в теме «Градиент» */
+  .backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+  .backdrop span { position: absolute; border-radius: 50%; filter: blur(110px); opacity: .55; }
+  .backdrop .b1 { width: 60vw; height: 60vw; left: -18vw; top: -22vw; background: #3a1f8f; }
+  .backdrop .b2 { width: 50vw; height: 50vw; right: -16vw; top: 8vh; background: #a2386f; opacity: .38; }
+  .backdrop .b3 { width: 55vw; height: 55vw; left: 20vw; bottom: -30vw; background: #0f5c8f; opacity: .45; }
+
+  a { color: inherit; }
+  .wrap { width: min(1160px, 100% - 40px); margin: 0 auto; }
+
+  /* Шапка */
+  header {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    background: rgba(13, 10, 36, 0.55);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  header .wrap { display: flex; align-items: center; gap: 18px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; text-decoration: none; }
+  .brand img { width: 30px; height: 30px; }
+  nav.links { display: flex; gap: 22px; margin-left: 18px; }
+  nav.links a { color: var(--sub); text-decoration: none; font-size: 15px; }
+  nav.links a:hover { color: var(--text); }
+  .spacer { flex: 1; }
+  .langs { display: flex; background: var(--glass); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+  .langs button {
+    border: 0; background: none; color: var(--sub); font: inherit; font-size: 13px; font-weight: 600;
+    padding: 5px 11px; border-radius: 999px; cursor: pointer;
+  }
+  .langs button[aria-pressed="true"] { background: var(--glass-strong); color: var(--text); }
+  .gh { color: var(--sub); display: flex; }
+  .gh:hover { color: var(--text); }
+
+  /* Кнопки */
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 14px 24px; border-radius: 999px; font-weight: 600; font-size: 16px;
+    text-decoration: none; transition: transform .15s ease, box-shadow .2s ease, background .2s ease;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 10px 30px -8px rgba(99, 102, 241, .7);
+    color: #fff;
+  }
+  .btn.primary:hover { box-shadow: 0 14px 38px -8px rgba(99, 102, 241, .9); }
+  .btn.ghost { background: var(--glass); border: 1px solid var(--line); color: var(--text); }
+  .btn.ghost:hover { background: var(--glass-strong); }
+
+  /* Первый экран */
+  .hero { padding: 84px 0 40px; text-align: center; }
+  .hero .icon { width: 96px; height: 96px; filter: drop-shadow(0 12px 30px rgba(120, 90, 255, .45)); }
+  .hero h1 { font-size: clamp(34px, 7vw, 76px); line-height: 1.05; margin: 18px 0 14px; letter-spacing: -0.03em; }
+  .hero h1 em { font-style: normal; background: linear-gradient(120deg, #9ec5ff, #c7a8ff 55%, #ffb3d1); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p.lead { font-size: clamp(18px, 2.2vw, 21px); color: var(--sub); max-width: 680px; margin: 0 auto 32px; }
+  .hero .actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .hero .meta { margin-top: 18px; color: var(--faint); font-size: 14px; }
+  .shot {
+    margin: 56px auto 0; max-width: 1080px; position: relative;
+  }
+  .shot img, .frame img { width: 100%; height: auto; display: block; border-radius: 14px; }
+  .frame img.dialog { border-radius: 26px; }
+  .shot::before {
+    content: ""; position: absolute; inset: 8% 6% -4%; z-index: -1;
+    background: radial-gradient(closest-side, rgba(255, 140, 120, .45), rgba(120, 70, 220, .25), transparent);
+    filter: blur(50px);
+  }
+  .frame {
+    padding: 10px; border-radius: 24px; background: var(--glass); border: 1px solid var(--line);
+    box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .7);
+  }
+
+  section { padding: 90px 0 30px; }
+  .section-title { text-align: center; margin-bottom: 44px; }
+  .section-title h2 { font-size: clamp(30px, 4vw, 42px); margin: 0 0 10px; letter-spacing: -0.02em; }
+  .section-title p { color: var(--sub); margin: 0 auto; max-width: 640px; }
+
+  /* Возможности */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card {
+    background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 24px 24px 22px; transition: transform .2s ease, background .2s ease;
+  }
+  .card:hover { transform: translateY(-3px); background: var(--glass-strong); }
+  .card svg { width: 26px; height: 26px; stroke: #b9c8ff; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .card h3 { margin: 14px 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--sub); font-size: 15px; }
+
+  /* Темы */
+  .tabs { display: flex; justify-content: center; margin-bottom: 26px; }
+  .tabs .langs button { font-size: 15px; padding: 8px 18px; }
+  .theme-shots { position: relative; max-width: 1000px; margin: 0 auto; }
+  .theme-shots img { transition: opacity .35s ease; }
+  .theme-shots img:not(.active) { position: absolute; inset: 10px; width: calc(100% - 20px); opacity: 0; pointer-events: none; }
+
+  /* Улучшение картинки */
+  .split { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; }
+  .split h2 { font-size: clamp(28px, 3.6vw, 40px); margin: 0 0 14px; letter-spacing: -0.02em; }
+  .split p { color: var(--sub); margin: 0 0 22px; }
+  .tech { display: grid; gap: 12px; }
+  .tech div { background: var(--glass); border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px; }
+  .tech b { display: block; font-size: 16px; }
+  .tech span { color: var(--sub); font-size: 15px; }
+
+  /* Скачать */
+  .download { text-align: center; padding-bottom: 80px; }
+  .download .box {
+    background: linear-gradient(135deg, rgba(59, 130, 246, .18), rgba(139, 92, 246, .18));
+    border: 1px solid var(--line); border-radius: 30px; padding: 56px 28px;
+  }
+  .download h2 { font-size: clamp(30px, 4vw, 44px); margin: 0 0 10px; }
+  .download p { color: var(--sub); margin: 0 0 30px; }
+  .download .small { margin-top: 18px; font-size: 14px; color: var(--faint); }
+  code {
+    font-family: "Cascadia Code", Consolas, monospace; font-size: 14px;
+    background: rgba(0, 0, 0, .3); padding: 3px 8px; border-radius: 8px;
+  }
+
+  footer { border-top: 1px solid rgba(255, 255, 255, .07); padding: 30px 0 46px; color: var(--faint); font-size: 14px; }
+  footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space-between; }
+  footer a { color: var(--sub); }
+
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .split { grid-template-columns: 1fr; }
+    nav.links { display: none; }
+  }
+  @media (max-width: 560px) {
+    .grid { grid-template-columns: 1fr; }
+    .hero { padding-top: 56px; }
+    header .wrap { gap: 10px; }
+    .brand span { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"><span class="b1"></span><span class="b2"></span><span class="b3"></span></div>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/icon.png" alt=""><span>Lucent</span></a>
+    <nav class="links">
+      <a href="#features" data-i18n="nav_features">Возможности</a>
+      <a href="#themes" data-i18n="nav_themes">Темы</a>
+      <a href="#picture" data-i18n="nav_picture">Картинка</a>
+      <a href="#download" data-i18n="nav_download">Скачать</a>
+    </nav>
+    <div class="spacer"></div>
+    <div class="langs" role="group" aria-label="Language">
+      <button data-lang="ru" aria-pressed="true">RU</button>
+      <button data-lang="uk" aria-pressed="false">UK</button>
+      <button data-lang="en" aria-pressed="false">EN</button>
+    </div>
+    <a class="gh" href="https://github.com/bartholomewgm/Lucent" aria-label="GitHub">
+      <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+  </div>
+</header>
+
+<main id="top">
+  <div class="hero wrap">
+    <img class="icon" src="assets/icon.png" alt="Lucent">
+    <h1 data-i18n-html="hero_title">Кино в&nbsp;<em>стеклянной</em> рамке</h1>
+    <p class="lead" data-i18n="hero_lead">Lucent — бесплатный видеоплеер для Windows в стиле Liquid Glass. Фон подстраивается под цвета видео, сериалы продолжаются сами, а картинку можно сделать чётче.</p>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/bartholomewgm/Lucent/releases/latest/download/Lucent-Setup.exe">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
+        <span data-i18n="download_btn">Скачать для Windows</span>
+      </a>
+      <a class="btn ghost" href="https://github.com/bartholomewgm/Lucent" data-i18n="source_btn">Исходный код</a>
+    </div>
+    <div class="meta"><span data-i18n="meta">Windows 10 и 11 · бесплатно · открытый код (GPL v3)</span><span class="version"></span></div>
+    <div class="shot">
+      <div class="frame"><img src="assets/gradient.webp" width="1280" height="760" alt="Lucent: тема «Градиент», играет видео, слева — очередь" data-i18n-alt="alt_hero"></div>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="section-title">
+        <h2 data-i18n="features_title">Всё, что нужно для просмотра</h2>
+        <p data-i18n="features_lead">Без рекламы, аккаунтов и лишних окон — открыл файл и смотришь.</p>
+      </div>
+      <div class="grid">
+        <div class="card">
+          <svg viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h12"/><path d="M19 15l2 2-2 2"/></svg>
+          <h3 data-i18n="f_series_t">Сериалы</h3>
+          <p data-i18n="f_series_d">Серия узнаётся по имени файла. В конце — «Следующая серия» с отсчётом, вступление можно пропустить одной кнопкой.</p>
+        </div>
+        <div class="card">
+          <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M13 15h4M7 11h10"/></svg>
+          <h3 data-i18n="f_subs_t">Субтитры</h3>
+          <p data-i18n="f_subs_d">Встроенные дорожки и файлы SRT, ASS, VTT. «Фильм.srt» рядом с видео подключится сам, кодировка определится автоматически.</p>
+        </div>
+        <div class="card">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <h3 data-i18n="f_resume_t">Продолжить просмотр</h3>
+          <p data-i18n="f_resume_d">Каждое видео помнит место остановки, звуковую дорожку, субтитры и скорость. На старте — недосмотренное с обложками.</p>
+        </div>
+        <div class="card">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1"/></svg>
+          <h3 data-i18n="f_mini_t">Мини-плеер</h3>
+          <p data-i18n="f_mini_d">Маленькое окно поверх остальных: смотрите и работаете одновременно. Вокруг — мягкое свечение цветов видео.</p>
+        </div>
+        <div class="card">
+          <svg viewBox="0 0 24 24"><path d="M4 9v6M8 6v12M12 9v6M16 4v16M20 9v6"/></svg>
+          <h3 data-i18n="f_audio_t">Звуковые дорожки</h3>
+          <p data-i18n="f_audio_d">Дубляж, многоголоска, оригинал — переключаются клавишей B, любимый язык включается сам.</p>
+        </div>
+        <div class="card">
+          <svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="10" rx="3"/><path d="M7 12h.01M11 12h.01M15 10l3 2-3 2"/></svg>
+          <h3 data-i18n="f_keys_t">Медиакнопки</h3>
+          <p data-i18n="f_keys_d">Пауза и переключение клавишами клавиатуры и наушников, даже когда окно свёрнуто. Название — в панели Windows.</p>
+        </div>
+        <div class="card">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M3 20h18"/><circle cx="9" cy="20" r="1.5"/></svg>
+          <h3 data-i18n="f_preview_t">Превью на перемотке</h3>
+          <p data-i18n="f_preview_d">Наведите мышь на полосу — увидите кадр и время этого места. Клик — сразу туда.</p>
+        </div>
+        <div class="card">
+          <svg viewBox="0 0 24 24"><path d="M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/></svg>
+          <h3 data-i18n="f_formats_t">Почти любые форматы</h3>
+          <p data-i18n="f_formats_d">MP4, MKV, AVI, MOV, WebM, TS и другие, а ещё видео по ссылке и потоки HLS и RTSP.</p>
+        </div>
+        <div class="card">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
+          <h3 data-i18n="f_lang_t">Три языка</h3>
+          <p data-i18n="f_lang_d">Русский, українська и English — переключаются на лету. Обновления Lucent проверяет сам.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="themes">
+    <div class="wrap">
+      <div class="section-title">
+        <h2 data-i18n="themes_title">Три темы</h2>
+        <p data-i18n="themes_lead">В «Градиенте» фон окна перекрашивается под цвета видео, в тёмной и светлой вокруг картинки мягкий цветной ореол.</p>
+      </div>
+      <div class="tabs">
+        <div class="langs" role="tablist">
+          <button data-theme="gradient" aria-pressed="true" data-i18n="t_gradient">Градиент</button>
+          <button data-theme="dark" aria-pressed="false" data-i18n="t_dark">Тёмная</button>
+          <button data-theme="light" aria-pressed="false" data-i18n="t_light">Светлая</button>
+        </div>
+      </div>
+      <div class="theme-shots frame">
+        <img class="active" data-theme-shot="gradient" src="assets/gradient.webp" width="1280" height="760" loading="lazy" alt="Тема «Градиент»">
+        <img data-theme-shot="dark" src="assets/dark.webp" width="1280" height="760" loading="lazy" alt="Тёмная тема">
+        <img data-theme-shot="light" src="assets/light.webp" width="1280" height="760" loading="lazy" alt="Светлая тема">
+      </div>
+    </div>
+  </section>
+
+  <section id="picture">
+    <div class="wrap split">
+      <div>
+        <h2 data-i18n="pic_title">Картинка лучше, чем в файле</h2>
+        <p data-i18n="pic_lead">Обработка на видеокарте прямо во время просмотра — для старых, сжатых и нарисованных видео.</p>
+        <div class="tech">
+          <div><b>FidelityFX CAS</b><span data-i18n="pic_cas">Резкость от AMD: чётче детали, без светлых ореолов вокруг краёв. Сила — ползунком.</span></div>
+          <div><b>Debanding</b><span data-i18n="pic_deband">Убирает «ступеньки» на небе и в тёмных сценах, которые оставляет сжатие.</span></div>
+          <div><b>Anime4K</b><span data-i18n="pic_anime">Нейросеть для аниме: чистые линии и увеличение ×2. В режиме «Авто» сама понимает, что включено аниме.</span></div>
+        </div>
+      </div>
+      <div class="frame"><img class="dialog" src="assets/settings.webp" width="600" height="560" loading="lazy" alt="Настройки: улучшение картинки" data-i18n-alt="alt_settings"></div>
+    </div>
+  </section>
+
+  <section id="download" class="download">
+    <div class="wrap">
+      <div class="box">
+        <h2 data-i18n="dl_title">Попробуйте Lucent</h2>
+        <p data-i18n="dl_lead">Установка за минуту, без прав администратора. О новой версии Lucent сообщит сам.</p>
+        <a class="btn primary" href="https://github.com/bartholomewgm/Lucent/releases/latest/download/Lucent-Setup.exe">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
+          <span data-i18n="download_btn">Скачать для Windows</span>
+        </a>
+        <div class="small"><span data-i18n="dl_small">Windows 10 и 11, 64 бита</span><span class="version"></span> · <a href="https://github.com/bartholomewgm/Lucent/releases" data-i18n="dl_all">все версии</a></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>© 2026 bartholomewgm · <span data-i18n="license">Свободная программа под лицензией</span> <a href="https://github.com/bartholomewgm/Lucent/blob/main/LICENSE">GNU GPL v3</a></div>
+    <div><span data-i18n="credits">Внутри:</span> Qt, FFmpeg, Inter, <a href="https://github.com/bloc97/Anime4K">Anime4K</a>, <a href="https://github.com/GPUOpen-Effects/FidelityFX-CAS">FidelityFX CAS</a></div>
+  </div>
+</footer>
+
+<script>
+  const T = {
+    uk: {
+      nav_features: "Можливості", nav_themes: "Теми", nav_picture: "Зображення", nav_download: "Завантажити",
+      hero_title: "Кіно в&nbsp;<em>скляній</em> рамці",
+      hero_lead: "Lucent — безкоштовний відеоплеєр для Windows у стилі Liquid Glass. Фон підлаштовується під кольори відео, серіали продовжуються самі, а зображення можна зробити чіткішим.",
+      download_btn: "Завантажити для Windows", source_btn: "Вихідний код",
+      meta: "Windows 10 і 11 · безкоштовно · відкритий код (GPL v3)",
+      alt_hero: "Lucent: тема «Градієнт», грає відео, ліворуч — черга",
+      features_title: "Усе, що потрібно для перегляду",
+      features_lead: "Без реклами, акаунтів і зайвих вікон — відкрив файл і дивишся.",
+      f_series_t: "Серіали", f_series_d: "Серія впізнається за назвою файлу. Наприкінці — «Наступна серія» з відліком, вступ можна пропустити однією кнопкою.",
+      f_subs_t: "Субтитри", f_subs_d: "Вбудовані доріжки та файли SRT, ASS, VTT. «Фільм.srt» поруч із відео підключиться сам, кодування визначиться автоматично.",
+      f_resume_t: "Продовжити перегляд", f_resume_d: "Кожне відео пам’ятає місце зупинки, звукову доріжку, субтитри й швидкість. На старті — недодивлене з обкладинками.",
+      f_mini_t: "Міні-плеєр", f_mini_d: "Маленьке вікно поверх інших: дивіться й працюйте одночасно. Довкола — м’яке сяйво кольорів відео.",
+      f_audio_t: "Звукові доріжки", f_audio_d: "Дубляж, багатоголосий переклад, оригінал — перемикаються клавішею B, улюблена мова вмикається сама.",
+      f_keys_t: "Медіакнопки", f_keys_d: "Пауза й перемикання клавішами клавіатури та навушників, навіть коли вікно згорнуте. Назва — на панелі Windows.",
+      f_preview_t: "Прев’ю на перемотці", f_preview_d: "Наведіть мишу на смугу — побачите кадр і час цього місця. Клік — одразу туди.",
+      f_formats_t: "Майже будь-які формати", f_formats_d: "MP4, MKV, AVI, MOV, WebM, TS та інші, а ще відео за посиланням і потоки HLS та RTSP.",
+      f_lang_t: "Три мови", f_lang_d: "Російська, українська та English — перемикаються на льоту. Оновлення Lucent перевіряє сам.",
+      themes_title: "Три теми", themes_lead: "У «Градієнті» фон вікна перефарбовується під кольори відео, у темній і світлій довкола зображення м’який кольоровий ореол.",
+      t_gradient: "Градієнт", t_dark: "Темна", t_light: "Світла",
+      pic_title: "Зображення краще, ніж у файлі", pic_lead: "Обробка на відеокарті просто під час перегляду — для старих, стиснених і намальованих відео.",
+      pic_cas: "Різкість від AMD: чіткіші деталі, без світлих ореолів довкола країв. Сила — повзунком.",
+      pic_deband: "Прибирає «сходинки» на небі та в темних сценах, які залишає стиснення.",
+      pic_anime: "Нейромережа для аніме: чисті лінії та збільшення ×2. У режимі «Авто» сама розуміє, що ввімкнено аніме.",
+      alt_settings: "Налаштування: покращення зображення",
+      dl_title: "Спробуйте Lucent", dl_lead: "Встановлення за хвилину, без прав адміністратора. Про нову версію Lucent повідомить сам.",
+      dl_small: "Windows 10 і 11, 64 біти", dl_all: "усі версії",
+      license: "Вільна програма за ліцензією", credits: "Усередині:",
+      version: "версія", title: "Lucent — відеоплеєр для Windows"
+    },
+    en: {
+      nav_features: "Features", nav_themes: "Themes", nav_picture: "Picture", nav_download: "Download",
+      hero_title: "Movies in a&nbsp;<em>glass</em> frame",
+      hero_lead: "Lucent is a free video player for Windows in the Liquid Glass style. The background follows the colours of the video, series continue on their own, and the picture can be made sharper.",
+      download_btn: "Download for Windows", source_btn: "Source code",
+      meta: "Windows 10 and 11 · free · open source (GPL v3)",
+      alt_hero: "Lucent: Gradient theme, a video playing, the queue on the left",
+      features_title: "Everything you need to watch",
+      features_lead: "No ads, no accounts, no extra windows — open a file and watch.",
+      f_series_t: "Series", f_series_d: "Episodes are recognised by file name. At the end — “Next episode” with a countdown; skip the intro with one button.",
+      f_subs_t: "Subtitles", f_subs_d: "Embedded tracks and SRT, ASS, VTT files. “Movie.srt” next to the video loads by itself, the encoding is detected automatically.",
+      f_resume_t: "Continue watching", f_resume_d: "Every video remembers where you stopped, its audio track, subtitles and speed. At start — unfinished videos with covers.",
+      f_mini_t: "Mini player", f_mini_d: "A small window on top of the others: watch and work at the same time, wrapped in a soft glow of the video’s colours.",
+      f_audio_t: "Audio tracks", f_audio_d: "Dubs, voice-overs, the original — switch with the B key; your favourite language turns on by itself.",
+      f_keys_t: "Media keys", f_keys_d: "Pause and skip with keyboard and headphone keys, even when the window is minimised. The title shows in the Windows flyout.",
+      f_preview_t: "Seek preview", f_preview_d: "Hover over the seek bar to see the frame and time of that spot. Click to jump there.",
+      f_formats_t: "Almost any format", f_formats_d: "MP4, MKV, AVI, MOV, WebM, TS and more — plus videos by link and HLS and RTSP streams.",
+      f_lang_t: "Three languages", f_lang_d: "Russian, Ukrainian and English — switch on the fly. Lucent checks for updates by itself.",
+      themes_title: "Three themes", themes_lead: "In “Gradient” the window background takes on the colours of the video; in dark and light a soft coloured halo surrounds the picture.",
+      t_gradient: "Gradient", t_dark: "Dark", t_light: "Light",
+      pic_title: "A better picture than the file", pic_lead: "GPU processing while you watch — for old, compressed and animated videos.",
+      pic_cas: "Sharpening by AMD: crisper details without bright halos around edges. Strength on a slider.",
+      pic_deband: "Removes the “steps” in skies and dark scenes left by compression.",
+      pic_anime: "A neural network for anime: clean lines and 2× upscaling. In “Auto” it figures out by itself that anime is playing.",
+      alt_settings: "Settings: picture enhancement",
+      dl_title: "Try Lucent", dl_lead: "Installs in a minute, no administrator rights needed. Lucent tells you when a new version is out.",
+      dl_small: "Windows 10 and 11, 64-bit", dl_all: "all versions",
+      license: "Free software under the", credits: "Inside:",
+      version: "version", title: "Lucent — video player for Windows"
+    }
+  };
+  // Русский — в самой разметке: запоминаем его как третий язык
+  T.ru = {};
+  document.querySelectorAll("[data-i18n]").forEach(el => T.ru[el.dataset.i18n] = el.textContent);
+  document.querySelectorAll("[data-i18n-html]").forEach(el => T.ru[el.dataset.i18nHtml] = el.innerHTML);
+  document.querySelectorAll("[data-i18n-alt]").forEach(el => T.ru[el.dataset.i18nAlt] = el.alt);
+  T.ru.version = "версия";
+  T.ru.title = document.title;
+
+  let release = "";
+  function setLang(lang) {
+    const t = T[lang] || T.ru;
+    document.documentElement.lang = lang;
+    document.querySelectorAll("[data-i18n]").forEach(el => { if (t[el.dataset.i18n]) el.textContent = t[el.dataset.i18n]; });
+    document.querySelectorAll("[data-i18n-html]").forEach(el => { if (t[el.dataset.i18nHtml]) el.innerHTML = t[el.dataset.i18nHtml]; });
+    document.querySelectorAll("[data-i18n-alt]").forEach(el => { if (t[el.dataset.i18nAlt]) el.alt = t[el.dataset.i18nAlt]; });
+    document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+    document.querySelectorAll(".version").forEach(el => el.textContent = release ? ` · ${t.version} ${release}` : "");
+    document.title = t.title;
+    try { localStorage.setItem("lang", lang); } catch (e) {}
+  }
+  document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
+
+  let saved = null;
+  try { saved = localStorage.getItem("lang"); } catch (e) {}
+  const browser = (navigator.language || "ru").slice(0, 2);
+  let lang = saved || (browser === "uk" ? "uk" : browser === "ru" ? "ru" : "en");
+  setLang(lang);
+
+  // Темы: переключатель скриншотов
+  document.querySelectorAll("[data-theme]").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-theme]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    document.querySelectorAll("[data-theme-shot]").forEach(img => img.classList.toggle("active", img.dataset.themeShot === b.dataset.theme));
+  }));
+
+  // Номер последней версии — из релизов GitHub (нет сети — просто без номера)
+  fetch("https://api.github.com/repos/bartholomewgm/Lucent/releases/latest")
+    .then(r => r.ok ? r.json() : null)
+    .then(data => {
+      if (data && data.tag_name) {
+        release = data.tag_name.replace(/^v/, "");
+        setLang(document.documentElement.lang);
+      }
+    })
+    .catch(() => {});
+</script>
+</body>
+</html>

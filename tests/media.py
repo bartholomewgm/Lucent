@@ -83,7 +83,8 @@ title=Ending
 def ensure_media() -> Path:
     """Создать недостающие тестовые файлы (уже созданные не трогаем); вернуть папку с ними"""
     MEDIA.mkdir(exist_ok=True)
-    wanted = ("plain.mp4", "embedded.mkv", "multiaudio.mkv", "chapters.mkv", "chapters.mp4", "stream.mp4")
+    wanted = ("plain.mp4", "embedded.mkv", "multiaudio.mkv", "chapters.mkv", "chapters.mp4", "stream.mp4",
+              "gradient.mp4", "anime.mp4", "textured.mp4")
     if all((MEDIA / name).exists() for name in wanted):
         return MEDIA
     ffmpeg = find_ffmpeg()
@@ -114,6 +115,19 @@ def ensure_media() -> Path:
     run("stream.mp4", "-i", "plain.mp4", "-c", "copy", "-movflags", "+faststart")
     for name in ("chapters.mkv", "chapters.mp4"):
         run(name, "-i", "plain.mp4", "-i", "chapters.txt", "-map_metadata", "1", "-map_chapters", "1", "-c", "copy")
+    # Улучшение картинки: тёмный плавный градиент (ступеньки при 8 битах) и таблица с краями
+    run("gradient.mp4", "-f", "lavfi", "-i",
+        "gradients=s=960x540:c0=0x0a1428:c1=0x1a3050:x0=0:y0=0:x1=960:y1=540:d=20:speed=0[g];"
+        "testsrc2=s=320x180:d=20,scale=480:270[t];[g][t]overlay=240:135",
+        "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p")
+    # Режим для аниме: заливки цветом и тёмные контуры, размытые и пережатые, 640×360
+    run("anime.mp4", "-f", "lavfi", "-i",
+        "color=c=0x5a8fd0:s=640x360:d=20,format=rgb24,"
+        "geq=r='if(lt(abs(hypot(X-320,Y-180)-110),2.2),25,if(lt(hypot(X-320,Y-180),110),235,if(lt(abs(Y-300+0.3*X),2),25,if(gt(Y,300-0.3*X),110,90))))':g='if(lt(abs(hypot(X-320,Y-180)-110),2.2),20,if(lt(hypot(X-320,Y-180),110),190,if(lt(abs(Y-300+0.3*X),2),20,if(gt(Y,300-0.3*X),170,143))))':b='if(lt(abs(hypot(X-320,Y-180)-110),2.2),30,if(lt(hypot(X-320,Y-180),110),150,if(lt(abs(Y-300+0.3*X),2),30,if(gt(Y,300-0.3*X),90,208))))',"
+        "gblur=sigma=0.8", "-c:v", "libx264", "-crf", "30", "-pix_fmt", "yuv420p")
+    # «Как снятое камерой» для Anime4K «Авто»: мелкая текстура, мягкие переходы, зерно
+    run("textured.mp4", "-f", "lavfi", "-i", "mandelbrot=s=640x360:rate=25,noise=alls=12:allf=t",
+        "-t", "20", "-c:v", "libx264", "-crf", "23", "-pix_fmt", "yuv420p")
     return MEDIA
 
 

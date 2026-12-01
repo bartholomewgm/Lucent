@@ -39,7 +39,7 @@ from core.thumbnailer import Thumbnailer
 from core.subtitles import SUBTITLE_EXTENSIONS, is_subtitle
 from core.subtitle_tracks import SubtitleTracks
 from core.audio_tracks import AudioTracks
-from core.series import find_next_episode, parse_episode
+from core.series import find_next_episode, parse_episode, series_key
 from core.chapters import credits_start, intro_skip_target, read_chapters
 from core import logs
 from ui.seek_preview import SeekPreview
@@ -50,6 +50,7 @@ from core.media_controls import MediaControls
 from core.version import RELEASES_URL
 from ui.glass import make_glass_menu
 from core.ambient import AmbientColors
+from core.anime_detect import AnimeDetector
 
 
 # Windows 11 рисует вокруг окна рамку в 1 px — даже в полноэкранном режиме
@@ -153,6 +154,7 @@ class MainWindow(QMainWindow):
         self.video_container = VideoFrame(GLASS_RADIUS)
         self.player.set_video_output(self.video_container.video_output)
         self.ambient = AmbientColors(self.player.video_sink(), self)
+        self.anime_detector = AnimeDetector(self)  # Anime4K «Авто»: аниме или нет
         self.mini = None           # мини-плеер создаётся при первом открытии
         self._mini_active = False
         self.video_container.double_clicked.connect(self.toggle_fullscreen)
@@ -278,6 +280,7 @@ class MainWindow(QMainWindow):
         self.player.finished.connect(self._on_video_finished)
         self.thumbnailer.ready.connect(self._on_thumbnail_ready)
         self.ambient.palette_changed.connect(self._on_ambient_palette)
+        self.anime_detector.decided.connect(self._on_anime_decided)
         # Продолжение с места остановки — только когда файл загружен
         self.player.media_ready.connect(self._apply_pending_position)
         self.player.media_ready.connect(self._load_chapters)
@@ -393,8 +396,10 @@ class MainWindow(QMainWindow):
             self.apply_theme(value)
         elif key == "language":
             self.apply_language(value)
-        elif key in ("subtitle_size", "subtitle_background"):
+        elif key in ("subtitle_size", "subtitle_background", "sharpness_level", "deband"):
             self._apply_subtitle_style()
+        elif key in ("anime4k_mode", "anime4k_series"):
+            self._start_anime_detection()
         elif key == "ambient_background":
             self.ambient.enabled = value
             self.ambient.reset()
@@ -646,6 +651,56 @@ class MainWindow(QMainWindow):
     def _apply_subtitle_style(self):
         for frame in self._video_frames():
             frame.set_subtitle_style(self.settings.get("subtitle_size"), self.settings.get("subtitle_background"))
+            frame.set_enhancement(self.settings.get("sharpness_level"), self.settings.get("deband"),
+                                  self._anime_wanted())
+
+    # --- Anime4K: Выкл / Авто / Всегда; выбор для сериала в меню видео главнее ---
+
+    def _anime_series(self) -> str:
+        path = self.current_file_path
+        return series_key(display_name(path)) if path else ""
+
+    def _anime_override(self):
+        """True/False — выбрано в меню видео для этого сериала (фильма); None — не выбирали"""
+        key = self._anime_series()
+        for item in self.settings.get("anime4k_series"):
+            state, _, name = item.partition(":")
+            if key and name == key:
+                return state == "on"
+        return None
+
+    def _anime_wanted(self) -> bool:
+        mode = self.settings.get("anime4k_mode")
+        if mode == "off" or not self.current_file_path:
+            return False
+        override = self._anime_override()
+        if override is not None:
+            return override
+        return mode == "always" or self.anime_detector.result is True
+
+    def _start_anime_detection(self):
+        """Новое видео или сменили режим: в «Авто» без выбора в меню — смотреть первые кадры"""
+        self.anime_detector.stop()
+        self.anime_detector.result = None
+        if (self.settings.get("anime4k_mode") == "auto" and self.current_file_path
+                and self._anime_override() is None):
+            self.anime_detector.start(self.player.video_sink(), self.current_file_path)
+        self._apply_subtitle_style()
+
+    def _on_anime_decided(self, anime: bool):
+        self._apply_subtitle_style()
+        if anime and self._anime_wanted():
+            self._show_video_message(tr("Anime4K включён — похоже на аниме"))
+
+    def _toggle_anime_for_series(self):
+        """Пункт меню видео: включить или выключить Anime4K для всего сериала (фильма)"""
+        key = self._anime_series()
+        if not key:
+            return
+        enable = not self._anime_wanted()
+        items = [i for i in self.settings.get("anime4k_series") if i.partition(":")[2] != key]
+        self.settings.set("anime4k_series", items + [("on:" if enable else "off:") + key])
+        self._show_video_message(tr("Anime4K включён") if enable else tr("Anime4K выключен"))
 
     def _show_subtitle_text(self, text: str):
         for frame in self._video_frames():
@@ -752,6 +807,13 @@ class MainWindow(QMainWindow):
             if not self.isFullScreen():
                 menu.addAction(tr("Мини-плеер (Ctrl+M)")).triggered.connect(self.enter_mini)
             menu.addAction(tr("Свойства (Ctrl+I)")).triggered.connect(self.open_properties)
+            if self.settings.get("anime4k_mode") != "off":
+                menu.addSeparator()
+                series = parse_episode(display_name(self.current_file_path)) is not None
+                action = menu.addAction(tr("Anime4K для этого сериала") if series else tr("Anime4K для этого видео"))
+                action.setCheckable(True)
+                action.setChecked(self._anime_wanted())
+                action.triggered.connect(self._toggle_anime_for_series)
         menu.exec(pos)
 
     @staticmethod
@@ -801,6 +863,7 @@ class MainWindow(QMainWindow):
         """Перевести картинку в другое окно; на паузе показать в нём текущий кадр"""
         self.player.set_video_output(frame.video_output)
         self.ambient.set_sink(self.player.video_sink())
+        self.anime_detector.set_sink(self.player.video_sink())
         if not self.player.is_playing():
             self.player.set_position(self.player.player.position())
 
@@ -992,6 +1055,7 @@ class MainWindow(QMainWindow):
         self.player.load_video(file_path)
         if self.player.is_ready():
             self._update_loading()  # тот же файл ещё раз: Qt не шлёт статусов — он уже загружен
+        self._start_anime_detection()
         self.seek_preview.set_source(None if is_url(file_path) else file_path)
         self._drop_deleted_folder_items()
 

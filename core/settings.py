@@ -43,6 +43,12 @@ class Settings(QObject):
         "subtitle_autoload": True,   # подключать «Фильм.srt» рядом с «Фильм.mkv»
         "subtitle_size": "medium",   # small | medium | large
         "subtitle_background": True, # тёмная подложка под текстом
+        "sharpness_level": 0,        # резкость 0…100 %, 0 — выкл (ui/shaders/enhance.frag)
+        "deband": False,             # сглаживать полосы на градиентах
+        "settings_width": 0,         # размер окна настроек (0 — по умолчанию)
+        "settings_height": 0,
+        "anime4k_mode": "off",       # off | auto | always — Anime4K (ui/Anime4K.qml, core/anime_detect.py)
+        "anime4k_series": [],        # выбор в меню видео: "on:<сериал>" / "off:<сериал>" (series_key)
     }
 
     def __init__(self, parent=None):
