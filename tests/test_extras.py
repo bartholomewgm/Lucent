@@ -26,8 +26,22 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_HEAD(self):
+        if self.path == "/latest":  # как github.com/…/releases/latest
+            self.send_response(302)
+            self.send_header("Location", "/owner/repo/releases/tag/v9.9.1")
+            self.end_headers()
+        else:
+            super().do_HEAD()
+
     def do_GET(self):
-        if self.path == "/release":
+        if self.path == "/limited":  # API GitHub, когда лимит 60 запросов в час кончился
+            body = b'{"message": "API rate limit exceeded"}'
+            self.send_response(403)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path == "/release":
             body = json.dumps(RELEASE).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -169,6 +183,18 @@ R.check("Пропущенная версия — молчит", results[-1] == "
 RELEASE["tag_name"] = "1.0.0"
 w.updates.check(manual=True); wait_for(lambda: len(results) == 3, 5000)
 R.check("Версия старее — «последняя версия»", results[-1] == "latest", str(results))
+# Лимит API кончился (403) — версия из перенаправления страницы последнего релиза
+updates.API_URL = f"{BASE}/limited"
+updates.LATEST_URL = f"{BASE}/latest"
+found.clear()
+links = []
+w.updates.update_available.connect(lambda v, u, n: links.append(u))
+w.updates.check(manual=True); wait_for(lambda: len(results) == 4, 5000)
+R.check("Лимит API — версия всё равно найдена", results[-1] == "available" and found == ["9.9.1"], f"{found} {results}")
+R.check("…и ссылка на её страницу", links and links[-1].endswith("/releases/tag/v9.9.1"), str(links))
+updates.LATEST_URL = f"{BASE}/nothing"
+w.updates.check(manual=True); wait_for(lambda: len(results) == 5, 5000)
+R.check("Нет ни API, ни страницы — ошибка, а не «последняя»", results[-1] == "error", str(results))
 w.close()
 server.shutdown()
 

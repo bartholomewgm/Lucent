@@ -161,14 +161,15 @@ QMenu::item:selected {{
 
 QScrollBar:vertical {{
     background: transparent;
-    width: 8px;
+    width: 10px;
     margin: 6px 2px;
 }}
 
 QScrollBar::handle:vertical {{
     background: {p.scroll};
-    border-radius: 2px;
+    border-radius: 3px;
     min-height: 40px;
+    margin: 0 1px;
 }}
 
 QScrollBar::handle:vertical:hover {{
@@ -183,19 +184,25 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
 
 QScrollBar:horizontal {{
     background: transparent;
-    height: 8px;
+    height: 10px;
 }}
 
 QScrollBar::handle:horizontal {{
     background: {p.scroll};
-    border-radius: 2px;
+    border-radius: 3px;
     min-width: 40px;
+    margin: 1px 0;
 }}
 
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
     border: none;
     background: none;
     width: 0px;
+}}
+
+/* Дорожка под ручкой: без этого Qt рисует свою — в точку */
+QScrollBar::add-page, QScrollBar::sub-page {{
+    background: none;
 }}
 
 QToolTip {{

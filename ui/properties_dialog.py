@@ -4,10 +4,11 @@
 
 from pathlib import Path
 
-from PyQt6.QtCore import QProcess, Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from core.media_info import MediaInfoProbe
+from core.shell import reveal_file
 from ui.controls import format_time
 from ui.glass import GlassPanel
 from ui.glass_button import GlassLook
@@ -197,7 +198,7 @@ class PropertiesDialog(QDialog):
 
     def open_folder(self):
         """Проводник с выделенным файлом"""
-        QProcess.startDetached("explorer.exe", [f"/select,{self.path}"])
+        reveal_file(self.path)
         self.opened_folder.emit(self.path)
 
     # ----- Перетаскивание окна за пустое место -----
