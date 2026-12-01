@@ -356,12 +356,16 @@ void main() {
     v = Math.max(0, Math.min(1, v));
     video.volume = v; video.muted = v === 0;
     $("d-volume").value = Math.round(v * 100);
+    fillSlider($("d-volume"));
     $("d-mute").innerHTML = volumeIcon();
   }
   function volumeIcon() {
     const off = video.muted || video.volume === 0;
     return '<svg viewBox="0 0 24 24"><path class="solid" d="M4 9.5v5c0 .6.4 1 1 1h3l4.3 3.6c.6.5 1.7.1 1.7-.8V5.7c0-.9-1.1-1.3-1.7-.8L8 8.5H5c-.6 0-1 .4-1 1z"/>' +
       (off ? '<path d="M17 9.5l5 5M22 9.5l-5 5"/>' : '<path d="M17 9a4 4 0 010 6"/><path d="M19.5 6.5a7.5 7.5 0 010 11"/>') + "</svg>";
+  }
+  function fillSlider(input) {
+    input.style.setProperty("--p", ((input.value - input.min) / (input.max - input.min)) * 100 + "%");
   }
   const skip = (s) => { video.currentTime = Math.max(0, Math.min((video.duration || 0) - 0.05, video.currentTime + s)); };
   const full = () => {
@@ -486,6 +490,7 @@ void main() {
     app.classList.add("theme-" + settings.theme);
     panel.querySelectorAll("[data-demo-theme]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.demoTheme === settings.theme));
     $("d-cas").value = settings.sharpness;
+    fillSlider($("d-cas"));
     $("d-cas-out").textContent = settings.sharpness ? settings.sharpness + "%" : t("off");
     $("d-deband").checked = settings.deband;
     sampleColors(); draw(); save();

@@ -100,7 +100,7 @@
   border-radius: 50%; background: rgba(255, 255, 255, .92) !important; color: #111 !important;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .4); transition: transform .15s ease, opacity .2s ease;
 }
-.app-bigplay svg { width: 30px; height: 30px; margin-left: 4px; }
+.app-bigplay svg { width: 30px; height: 30px; }
 .app-bigplay:hover { transform: scale(1.06); }
 .app.playing .app-bigplay { opacity: 0; pointer-events: none; }
 .app-osd {
@@ -151,9 +151,18 @@
 .app-title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-meta { color: var(--a-sub); font-size: 12px; margin-top: 3px; white-space: nowrap; }
 .app-time { font-size: 13px; color: var(--a-text); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 4px; }
-.app-vol { -webkit-appearance: none; appearance: none; width: 84px; height: 4px; border-radius: 4px; background: var(--a-track); cursor: pointer; }
-.app-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--a-fill); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
-.app-vol::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--a-fill); }
+/* Ползунки: слева от кружка — залито (--p — доля от 0 до 100%) */
+.app-vol, .app-range input {
+  --p: 0%; --slider-fill: var(--a-fill);
+  -webkit-appearance: none; appearance: none; width: 84px; height: 4px; border-radius: 4px; cursor: pointer; margin: 0;
+  background: linear-gradient(to right, var(--slider-fill) var(--p), var(--a-track) var(--p));
+}
+.app-range input { --slider-fill: var(--a-accent); width: 110px; }
+.app-vol::-webkit-slider-thumb, .app-range input::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+}
+.app-vol::-moz-range-thumb, .app-range input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.app-range input:disabled { opacity: .45; cursor: default; }
 
 /* Настройки */
 .app-panel {
@@ -172,7 +181,6 @@
 .seg button { padding: 6px 11px; border-radius: 8px; font-size: 12.5px; color: var(--a-sub); }
 .seg button[aria-pressed="true"] { background: var(--a-play-bg); color: var(--a-play-fg); font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
 .app-range { display: flex; align-items: center; gap: 8px; }
-.app-range input { width: 110px; }
 .app-range output { width: 38px; text-align: right; color: var(--a-sub); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .switch { position: relative; width: 42px; height: 26px; flex: none; }
 .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
@@ -199,11 +207,11 @@
 .app.ready .app-placeholder { display: none; }
 
 /* Полный экран — как в Lucent: видео на весь экран, панель плавает поверх и прячется */
-.app.fs { background: #000; border-radius: 0; border: 0; }
-.app.fs .app-blobs, .app.fs .app-titlebar, .app.fs .app-side, .app.fs .app-panel, .app.fs .app-toggle { display: none; }
-.app.fs .app-body { padding: 0; gap: 0; }
-.app.fs .app-stage, .app.fs .app-picture { border-radius: 0; box-shadow: none; }
-.app.fs .app-controls {
+.app:is(.fs, :fullscreen) { background: #000; border-radius: 0; border: 0; }
+.app:is(.fs, :fullscreen) .app-blobs, .app:is(.fs, :fullscreen) .app-titlebar, .app:is(.fs, :fullscreen) .app-side, .app:is(.fs, :fullscreen) .app-panel, .app:is(.fs, :fullscreen) .app-toggle { display: none; }
+.app:is(.fs, :fullscreen) .app-body { padding: 0; gap: 0; }
+.app:is(.fs, :fullscreen) .app-stage, .app:is(.fs, :fullscreen) .app-picture { border-radius: 0; box-shadow: none; }
+.app:is(.fs, :fullscreen) .app-controls {
   position: absolute; left: 50%; bottom: 28px; width: min(960px, calc(100% - 40px)); margin: 0;
   transform: translateX(-50%); z-index: 4;
   /* Всегда тёмная панель, в любой теме */
