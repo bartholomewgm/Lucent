@@ -8,7 +8,7 @@ Windows, — поэтому углы гладкие, а не вырезанны�
 
 from pathlib import Path
 
-from PyQt6.QtCore import Q_ARG, QMetaObject, QObject, QPoint, QRectF, Qt, QTimer, QUrl, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import Q_ARG, QMetaObject, QObject, QPoint, QPointF, QRectF, Qt, QTimer, QUrl, pyqtSignal, pyqtSlot
 from PyQt6.QtQuickWidgets import QQuickWidget
 from PyQt6.QtWidgets import QApplication
 
@@ -71,6 +71,9 @@ class VideoFrame(QQuickWidget):
     clicked = pyqtSignal()               # одиночный клик (не начало двойного)
     wheel_scrolled = pyqtSignal(float)   # колесо мыши: шаги, вверх — плюс
     context_menu_requested = pyqtSignal(QPoint)
+    next_accepted = pyqtSignal()   # «Смотреть сейчас» на карточке следующей серии
+    next_cancelled = pyqtSignal()
+    skip_requested = pyqtSignal()  # «Пропустить вступление»
 
     def __init__(self, radius: int, stack_on_top: bool = True):
         super().__init__()
@@ -97,6 +100,9 @@ class VideoFrame(QQuickWidget):
         self.rootObject().pictureRectChanged.connect(self.picture_changed)
         self._subtitles = _SubtitleCatcher(self._sink, self)
         self._subtitles.caught.connect(self.embedded_subtitle)
+        self.rootObject().nextAccepted.connect(self.next_accepted)
+        self.rootObject().nextCancelled.connect(self.next_cancelled)
+        self.rootObject().skipRequested.connect(self.skip_requested)
         self.rootObject().setProperty("fontFamily", FONT_NAME)
 
     def set_subtitle(self, text: str):
@@ -105,6 +111,28 @@ class VideoFrame(QQuickWidget):
     def set_subtitle_style(self, size: str, background: bool):
         self.rootObject().setProperty("subtitleScale", SUBTITLE_SCALES.get(size, 1.0))
         self.rootObject().setProperty("subtitleBackground", background)
+
+    def show_next_episode(self, title: str, heading: str, watch: str, cancel: str):
+        root = self.rootObject()
+        for name, value in (("nextHeading", heading), ("nextWatchText", watch),
+                            ("nextCancelText", cancel), ("nextProgress", 0.0), ("nextTitle", title)):
+            root.setProperty(name, value)
+
+    def set_next_progress(self, progress: float):
+        self.rootObject().setProperty("nextProgress", progress)
+
+    def hide_next_episode(self):
+        self.rootObject().setProperty("nextTitle", "")
+
+    def set_skip_intro(self, text: str):
+        """Кнопка «Пропустить вступление»; пустой текст — убрать"""
+        if self.rootObject().property("skipText") != text:
+            self.rootObject().setProperty("skipText", text)
+
+    def _on_next_card(self, pos) -> bool:
+        """Мышь над карточкой следующей серии или кнопкой пропуска — это не клик по видео"""
+        root = self.rootObject()
+        return any(QRectF(root.property(name)).contains(QPointF(pos)) for name in ("nextCardRect", "skipRect"))
 
     def show_message(self, text: str):
         QMetaObject.invokeMethod(self.rootObject(), "showMessage", Q_ARG("QVariant", text))
@@ -150,6 +178,8 @@ class VideoFrame(QQuickWidget):
         if getattr(self, "_after_double", False):
             # Отпускание после двойного клика — не новый одиночный клик (иначе пауза)
             self._after_double = False
+        elif self._on_next_card(event.position()):
+            pass  # клик по кнопкам «Следующая серия» — не пауза
         elif event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
             timer = self._single_click_timer()
             timer.setInterval(QApplication.doubleClickInterval())
@@ -157,6 +187,9 @@ class VideoFrame(QQuickWidget):
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event):
+        if self._on_next_card(event.position()):
+            super().mouseDoubleClickEvent(event)  # быстрые клики по кнопкам карточки
+            return
         self._single_click_timer().stop()
         self._after_double = True
         self.double_clicked.emit()

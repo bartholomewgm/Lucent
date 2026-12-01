@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox
 from ui.main_window import MainWindow
 from core.i18n import tr
 from core.single_instance import InstanceServer, is_first_instance, send_to_running
+from core import logs
 
 APP_NAME = "Lucent"
 # В собранном приложении файлы лежат в папке распаковки PyInstaller
@@ -27,11 +28,14 @@ def exception_hook(exc_type, exc_value, exc_tb):
     """Глобальный обработчик непойманных исключений"""
     error_msg = ''.join(traceback.format_exception(exc_type, exc_value, exc_tb))
     print(error_msg)
-    QMessageBox.critical(None, tr("Критическая ошибка"), tr("Программа упала:\n{}").format(error_msg))
+    logs.log_exception(exc_type, exc_value, exc_tb)
+    QMessageBox.critical(None, tr("Критическая ошибка"), tr("Программа упала:\n{}").format(error_msg)
+                         + "\n\n" + tr("Подробности — в журнале: {}").format(logs.log_dir()))
 
 
 def main():
     sys.excepthook = exception_hook
+    logs.setup()  # журнал ошибок — до всего остального
 
     if sys.platform == "win32":
         # Своя «личность» процесса — иначе на панели задач значок Python, а не Lucent

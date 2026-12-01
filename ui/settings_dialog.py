@@ -13,9 +13,10 @@ from PyQt6.QtCore import (
     QRectF,
     QSize,
     Qt,
+    QUrl,
     pyqtSignal,
 )
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
+from PyQt6.QtGui import QColor, QDesktopServices, QFont, QFontMetrics, QPainter, QPen
 from PyQt6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
@@ -34,6 +35,7 @@ from core import autostart
 from core.folder_playlist import find_videos
 from core.media_formats import VIDEO_EXTENSIONS
 from core.version import APP_VERSION
+from core import logs
 from ui.glass import GlassPanel
 from ui.anim import SmoothAnimation
 from ui.glass_button import GlassLook, paint_glass, paint_glass_shadow
@@ -367,6 +369,8 @@ class SettingsDialog(QDialog):
             "skip_seconds", [("5 с", 5), ("10 с", 10), ("15 с", 15), ("30 с", 30)]))
         self._row(card, "Когда видео закончилось", self._segmented(
             "on_end", [("Стоп", "stop"), ("Следующее", "next"), ("Повтор", "repeat")]))
+        self._row(card, "Следующая серия автоматически", self._toggle("series_autoplay"),
+                  "В конце серии сериала — следующая через 5 секунд")
         self._row(card, "Пауза по клику на видео", self._toggle("click_to_pause"),
                   "Двойной клик — полный экран, колесо мыши — громкость")
 
@@ -413,6 +417,9 @@ class SettingsDialog(QDialog):
         startup.setEnabled(autostart.is_supported())
         self._row(card, "Запускать вместе с Windows", startup,
                   "Lucent откроется при входе в систему")
+
+        self._row(card, "Журнал ошибок", self._pill("Открыть папку", self._open_logs),
+                  "Если что-то сломалось — пришлите эту папку")
 
         card = self._section(layout, "Обновления")
         if self.updates is not None:
@@ -499,6 +506,11 @@ class SettingsDialog(QDialog):
         except OSError as e:
             QMessageBox.warning(self, "Lucent", tr("Не удалось изменить автозапуск:\n{}").format(e))
 
+    def _open_logs(self):
+        folder = logs.log_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
     def _check_updates(self):
         self.check_button.setEnabled(False)
         self._update_state = "checking"
@@ -566,7 +578,7 @@ class SettingsDialog(QDialog):
             QScrollArea#scroll, QWidget#content {{ background: transparent; border: none; }}
             QWidget#card {{ background-color: {T.card}; border-radius: 16px; }}
             QLabel#row_label {{ color: {T.text}; font-size: 13px; }}
-            QLabel#hint {{ color: {T.text_muted}; font-size: 11px; }}
+            QLabel#hint {{ color: {T.text_sub}; font-size: 12px; }}
             QWidget#segmented {{ background-color: {T.segmented}; border-radius: 10px; }}
             QPushButton#segment {{
                 background: transparent; color: {T.text_sub}; border: none;

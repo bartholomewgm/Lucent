@@ -94,6 +94,8 @@ def main():
         "--specpath", str(BUILD),
     ])
     prune()
+    # GPL v3: текст лицензии — вместе с программой (попадёт и в архив, и в установщик)
+    shutil.copy(ROOT / "LICENSE", DIST / "Lucent" / "LICENSE.txt")
     archive =shutil.make_archive(str(DIST / "Lucent-windows"), "zip", DIST, "Lucent")
     # Промежуточная папка PyInstaller: там лежит нерабочая заготовка Lucent.exe
     # без библиотек — убираем, чтобы её не запустили по ошибке

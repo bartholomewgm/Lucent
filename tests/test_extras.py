@@ -91,7 +91,7 @@ QMenu.exec = lambda self, *args: seen.append([a.text() for a in self.actions()])
 w._show_video_menu(QPoint(100, 100))
 QMenu.exec = original_exec
 items = seen[-1] if seen else []
-R.check("Пункты на месте", all(any(t.startswith(x) for t in items) for x in (("Пауза" if pl.is_playing() else "Воспроизвести"), "Снимок кадра", "Субтитры", "Открыть ссылку", "Полный экран", "Мини-плеер", "Свойства")), str(items))
+R.check("Пункты на месте", all(any(t.startswith(x) for t in items) for x in ("Снимок кадра", "Открыть ссылку", "Полный экран", "Мини-плеер", "Свойства")), str(items))
 
 R.section("Снимок кадра")
 qp.setPosition(12000); wait(800)

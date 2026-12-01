@@ -3,6 +3,8 @@
 from tests.harness import Results, copy_media, new_window, wait, wait_for
 from tests.run import finish
 
+from PyQt6.QtWidgets import QMenu  # noqa: E402
+
 R = Results("Звуковые дорожки и память видео")
 multi = copy_media("multiaudio.mkv")
 multi2 = copy_media("multiaudio.mkv", "multi2.mkv")
@@ -13,10 +15,16 @@ audio, qp = w.audio, w.player.player
 
 R.section("Звуковые дорожки")
 w.load_video(str(plain)); wait(1200)
-R.check("Одна дорожка — кнопки нет", not w.controls.audio_button.isVisible() and audio.count() == 1)
+seen = []
+QMenu.exec = lambda self, *args: seen.append([a.text() for a in self.actions()])
+R.check("Одна дорожка — в меню «⋯» пункта нет", audio.count() == 1)
+w._show_more_menu(w.controls.more_button)
+R.check("Меню «⋯»: скорость, формат, субтитры", seen and seen[-1][:2] == ["Скорость", "Формат картинки"]
+        and "Звуковая дорожка" not in seen[-1], str(seen[-1:]))
 w.load_video(str(multi)); wait(1500)
 R.check("Две дорожки в списке", [label for _, label in audio.tracks()] == ["English", "Русский — Дубляж"], str(audio.tracks()))
-R.check("Кнопка звука появилась", w.controls.audio_button.isVisible())
+w._show_more_menu(w.controls.more_button)
+R.check("Две дорожки — пункт «Звуковая дорожка» в меню «⋯»", "Звуковая дорожка" in seen[-1], str(seen[-1]))
 R.check("По умолчанию — первая (основная) дорожка", audio.active == 0, str(audio.active))
 audio.cycle(); wait(300)
 R.check("B — следующая дорожка", audio.active == 1, str(audio.active))

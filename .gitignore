@@ -18,3 +18,9 @@ CLAUDE.md
 
 # Тестовые видео (tests/media.py создаёт их сам)
 tests/.media/
+
+# Журнал ошибок при запуске из исходников (core/logs.py)
+database/logs/
+
+# Манифесты winget: создаёт winget.py под каждую версию
+winget/

@@ -36,6 +36,7 @@ class Icons:
     SNAPSHOT = "snapshot"          # фотоаппарат: снимок кадра
     LINK = "link"                  # звенья цепи: открыть ссылку
     SHUFFLE = "shuffle"
+    MORE = "more"                  # три точки: меню «Ещё»
     MINIMIZE = "minimize"
     MAXIMIZE = "maximize"
     RESTORE = "restore"
@@ -161,6 +162,13 @@ def _shuffle() -> QPainterPath:
                   [(17.5, 4.5), (20, 7), (17.5, 9.5)], [(17.5, 14.5), (20, 17), (17.5, 19.5)])
 
 
+def _more() -> QPainterPath:
+    path = QPainterPath()
+    for x in (5.5, 12, 18.5):
+        path.addEllipse(QPointF(x, 12), 1.9, 1.9)
+    return path
+
+
 def _rect_path(rect: QRectF) -> QPainterPath:
     path = QPainterPath()
     path.addRect(rect)
@@ -186,6 +194,7 @@ _FILLED = {
     Icons.PAUSE: _pause,
     Icons.PREVIOUS: lambda: _prev_next(True),
     Icons.NEXT: lambda: _prev_next(False),
+    Icons.MORE: _more,
 }
 # Контурные фигуры
 _OUTLINED = {

@@ -56,31 +56,61 @@ def _write_subtitles():
     (MEDIA / "sub.vtt").write_text("\n".join(vtt), encoding="utf-8")
 
 
+CHAPTERS_META = """;FFMETADATA1
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=3000
+title=Previously
+[CHAPTER]
+TIMEBASE=1/1000
+START=3000
+END=12000
+title=Opening
+[CHAPTER]
+TIMEBASE=1/1000
+START=12000
+END=34000
+title=Episode
+[CHAPTER]
+TIMEBASE=1/1000
+START=34000
+END=40000
+title=Ending
+"""
+
+
 def ensure_media() -> Path:
-    """Создать тестовые файлы, если их ещё нет; вернуть папку с ними"""
+    """Создать недостающие тестовые файлы (уже созданные не трогаем); вернуть папку с ними"""
     MEDIA.mkdir(exist_ok=True)
-    if (MEDIA / "multiaudio.mkv").exists():
+    wanted = ("plain.mp4", "embedded.mkv", "multiaudio.mkv", "chapters.mkv", "chapters.mp4")
+    if all((MEDIA / name).exists() for name in wanted):
         return MEDIA
     ffmpeg = find_ffmpeg()
     _write_subtitles()
+    (MEDIA / "chapters.txt").write_text(CHAPTERS_META, encoding="utf-8")
 
-    def run(*args):
-        subprocess.run([ffmpeg, "-v", "error", "-y", *args], check=True, cwd=MEDIA)
+    def run(target, *args):
+        if not (MEDIA / target).exists():
+            subprocess.run([ffmpeg, "-v", "error", "-y", *args, target], check=True, cwd=MEDIA)
 
     source = ["-f", "lavfi", "-i", f"testsrc2=size=640x360:rate=30:duration={DURATION}",
               "-f", "lavfi", "-i", f"sine=frequency=440:duration={DURATION}"]
     encode = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "32", "-g", "30", "-pix_fmt", "yuv420p", "-c:a", "aac"]
-    run(*source, *encode, "plain.mp4")
-    run("-i", "plain.mp4", "-i", "ru.srt", "-i", "en.srt", "-i", "styled.ass",
+    run("plain.mp4", *source, *encode)
+    run("embedded.mkv", "-i", "plain.mp4", "-i", "ru.srt", "-i", "en.srt", "-i", "styled.ass",
         "-map", "0:v", "-map", "0:a", "-map", "1", "-map", "2", "-map", "3",
         "-c:v", "copy", "-c:a", "copy", "-c:s:0", "srt", "-c:s:1", "srt", "-c:s:2", "ass",
         "-metadata:s:s:0", "language=rus", "-metadata:s:s:0", "title=Русские",
         "-metadata:s:s:1", "language=eng",
-        "-metadata:s:s:2", "language=rus", "-metadata:s:s:2", "title=Со стилями", "embedded.mkv")
-    run("-i", "plain.mp4", "-f", "lavfi", "-i", f"sine=frequency=880:duration={DURATION}",
+        "-metadata:s:s:2", "language=rus", "-metadata:s:s:2", "title=Со стилями")
+    run("multiaudio.mkv", "-i", "plain.mp4", "-f", "lavfi", "-i", f"sine=frequency=880:duration={DURATION}",
         "-map", "0:v", "-map", "0:a", "-map", "1:a", "-c:v", "copy", "-c:a", "aac",
         "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=rus",
-        "-metadata:s:a:1", "title=Дубляж", "multiaudio.mkv")
+        "-metadata:s:a:1", "title=Дубляж")
+    # Главы: «Ранее» 0–3 с, «Заставка» 3–12 с, серия, «Титры» с 34 с
+    for name in ("chapters.mkv", "chapters.mp4"):
+        run(name, "-i", "plain.mp4", "-i", "chapters.txt", "-map_metadata", "1", "-map_chapters", "1", "-c", "copy")
     return MEDIA
 
 

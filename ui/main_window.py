@@ -39,8 +39,14 @@ from core.thumbnailer import Thumbnailer
 from core.subtitles import SUBTITLE_EXTENSIONS, is_subtitle
 from core.subtitle_tracks import SubtitleTracks
 from core.audio_tracks import AudioTracks
+from core.series import find_next_episode, parse_episode
+from core.chapters import credits_start, intro_skip_target, read_chapters
+from core import logs
 from ui.seek_preview import SeekPreview
+from ui.home_screen import HomeScreen
 from core.updates import UpdateChecker
+from core import media_controls
+from core.media_controls import MediaControls
 from core.version import RELEASES_URL
 from ui.glass import make_glass_menu
 from core.ambient import AmbientColors
@@ -107,6 +113,9 @@ class MainWindow(QMainWindow):
         self.audio = AudioTracks(self.player, self.settings, self)
         self.seek_preview = SeekPreview()
         self.updates = UpdateChecker(self.settings, self)
+        # Медиакнопки клавиатуры и наушников, панель Windows с названием видео
+        self.media_controls = MediaControls(self)
+        self.media_controls.button_pressed.connect(self._on_media_button)
         self.updates.update_available.connect(self._on_update_available)
         QTimer.singleShot(4000, self.updates.check_if_due)  # не в момент запуска — окно уже открыто
         self._folder_items = set()  # видео, пришедшие из папки-плейлиста
@@ -117,6 +126,12 @@ class MainWindow(QMainWindow):
 
         self.setStyleSheet(app_style())
         self._apply_settings()
+        self.home.open_requested.connect(self.load_video)
+        self.home.forget_requested.connect(self._forget_unfinished)
+        self.home.thumbnail_wanted.connect(self.thumbnailer.request)
+        self.thumbnailer.ready.connect(self.home.on_thumbnail)
+        self.thumbnailer.failed.connect(self.home.on_thumbnail_failed)
+        self._refresh_home()
 
         # Полноэкранный режим: опрашиваем позицию курсора, а не события мыши —
         # так смена раскладки и всплывающая панель не дают ложных «движений»
@@ -145,6 +160,18 @@ class MainWindow(QMainWindow):
         self.video_container.wheel_scrolled.connect(self._on_video_wheel)
         self.video_container.context_menu_requested.connect(self._show_video_menu)
         self.last_snapshot = None
+        # «Следующая серия»: отсчёт до автоматического включения
+        self._next_episode = None
+        self._next_clock = QElapsedTimer()
+        self._next_timer = QTimer(self)
+        self._next_timer.setInterval(40)
+        self._next_timer.timeout.connect(self._tick_next_episode)
+        self.video_container.next_accepted.connect(self._accept_next_episode)
+        self.video_container.next_cancelled.connect(self._cancel_next_episode)
+        self.video_container.skip_requested.connect(self._skip_intro)
+        self._chapters = []         # главы текущего видео (core/chapters.py)
+        self._next_dismissed = False
+        self._credits_offered = False
 
         # Выдвижной плейлист | видео (отступ между ними входит в ширину drawer)
         content = QWidget()
@@ -153,6 +180,10 @@ class MainWindow(QMainWindow):
         content_layout.setSpacing(0)
         content_layout.addWidget(self.drawer)
         content_layout.addWidget(self.video_container, stretch=1)
+        # Когда ничего не играет — «Продолжить просмотр» на месте видео
+        self.home = HomeScreen()
+        self.home.hide()
+        content_layout.addWidget(self.home, stretch=1)
 
         root = GlassBackground()
         self.root = root
@@ -248,6 +279,7 @@ class MainWindow(QMainWindow):
         self.ambient.palette_changed.connect(self._on_ambient_palette)
         # Продолжение с места остановки — только когда файл загружен
         self.player.media_ready.connect(self._apply_pending_position)
+        self.player.media_ready.connect(self._load_chapters)
 
         # Субтитры: текст показывают оба окна видео (главное и мини-плеер)
         self.controls.subtitle_button.clicked.connect(
@@ -260,6 +292,8 @@ class MainWindow(QMainWindow):
         self.controls.audio_button.clicked.connect(lambda: self._show_audio_menu(self.controls.audio_button))
         fs.audio_button.clicked.connect(lambda: self._show_audio_menu(fs.audio_button))
         self.audio.tracks_changed.connect(self._update_audio_button)
+        self.controls.more_button.clicked.connect(lambda: self._show_more_menu(self.controls.more_button))
+        fs.more_button.clicked.connect(lambda: self._show_more_menu(fs.more_button))
         self.audio.message.connect(self._show_video_message)
         # Превью кадра над полосой перемотки
         for slider in (self.controls.position_slider, fs.position_slider):
@@ -424,11 +458,30 @@ class MainWindow(QMainWindow):
         self.controls.playlist_button.setToolTip(
             tr("Скрыть плейлист (Ctrl+L)" if is_open else "Показать плейлист (Ctrl+L)"))
 
+    # --- «Продолжить просмотр» ---
+
+    HOME_ITEMS = 12
+
+    def _refresh_home(self):
+        """Ничего не играет и есть недосмотренное — экран «Продолжить просмотр», иначе видео"""
+        items = []
+        if not self.current_file_path:
+            items = [(path, position, duration) for path, position, duration in self.history.unfinished(40)
+                     if is_url(path) or Path(path).is_file()][:self.HOME_ITEMS]
+        if items:
+            self.home.set_items(items)
+        self.home.setVisible(bool(items))
+        self.video_container.setVisible(not items)
+
+    def _forget_unfinished(self, path: str):
+        self.history.forget(path)
+        self._refresh_home()
+
     def apply_theme(self, name: str):
         """Сменить тему на лету: палитра, затем стили всех частей окна"""
         set_theme(name)
         self.setStyleSheet(app_style())
-        for part in (self.title_bar, self.sidebar, self.controls, self.root):
+        for part in (self.title_bar, self.sidebar, self.controls, self.root, self.home):
             part.apply_theme()
         GlassLook.retheme_all()
         self.video_container.set_placeholder_color(T.color("placeholder"))
@@ -577,6 +630,9 @@ class MainWindow(QMainWindow):
                           ("Up", self._volume_up), ("Down", self._volume_down)):
             QShortcut(QKeySequence(key), self.mini).activated.connect(slot)
         self.mini.video.embedded_subtitle.connect(self.subtitles.on_embedded_text)
+        self.mini.video.next_accepted.connect(self._accept_next_episode)
+        self.mini.video.next_cancelled.connect(self._cancel_next_episode)
+        self.mini.video.skip_requested.connect(self._skip_intro)
         self._apply_subtitle_style()
         self.mini.video.set_subtitle(self.subtitles.text)  # реплика, что уже на экране
 
@@ -629,9 +685,33 @@ class MainWindow(QMainWindow):
                     lambda: self.subtitles.change_delay(0))
 
     def _update_audio_button(self):
-        several = self.audio.count() > 1
-        self.controls.audio_button.setVisible(several)
-        self.fs_controls.audio_button.setVisible(several)
+        """Звуковые дорожки теперь в меню «⋯» — отдельной кнопки на панели нет"""
+        self.controls.audio_button.hide()
+        self.fs_controls.audio_button.hide()
+
+    def _show_more_menu(self, button):
+        """Меню «⋯» — настройки воспроизведения: скорость, формат, звук, субтитры.
+        Действия (снимок, свойства, полный экран…) — в меню по правому клику на видео"""
+        menu = make_glass_menu(self)
+        speed = self._submenu(menu, tr("Скорость"))
+        current = self.controls.speed_button.text()
+        for text in self.controls.SPEEDS:
+            action = speed.addAction(tr("Обычная") if text == "1.0x" else text)
+            action.setCheckable(True)
+            action.setChecked(text == current)
+            action.triggered.connect(lambda _=False, t=text: self._set_speed(float(t[:-1])))
+        aspect = self._submenu(menu, tr("Формат картинки"))
+        mode = self.settings.get("aspect_mode")
+        for label, value, _ in ASPECT_MODES:
+            action = aspect.addAction(tr(label))
+            action.setCheckable(True)
+            action.setChecked(value == mode)
+            action.triggered.connect(lambda _=False, v=value: self.settings.set("aspect_mode", v))
+        if self.current_file_path:
+            if self.audio.count() > 1:
+                self._fill_audio_menu(self._submenu(menu, tr("Звуковая дорожка")))
+            self._fill_subtitle_menu(self._submenu(menu, tr("Субтитры")))
+        self._popup_above(menu, button)
 
     def _show_audio_menu(self, button):
         menu = make_glass_menu(self)
@@ -658,14 +738,8 @@ class MainWindow(QMainWindow):
 
     def _show_video_menu(self, pos):
         menu = make_glass_menu(self)
-        if self.current_file_path:
-            playing = self.player.is_playing()
-            menu.addAction(tr("Пауза") if playing else tr("Воспроизвести")).triggered.connect(self.play_pause)
+        if self.current_file_path:  # пауза — большой кнопкой или кликом по видео, здесь не нужна
             menu.addAction(tr("Снимок кадра (Shift+S)")).triggered.connect(self.take_snapshot)
-            menu.addSeparator()
-            if self.audio.count() > 1:
-                self._fill_audio_menu(self._submenu(menu, tr("Звуковая дорожка")))
-            self._fill_subtitle_menu(self._submenu(menu, tr("Субтитры")))
             menu.addSeparator()
         menu.addAction(tr("Добавить видео (Ctrl+O)")).triggered.connect(self.open_file)
         menu.addAction(tr("Открыть ссылку… (Ctrl+U)")).triggered.connect(self.open_url)
@@ -797,6 +871,7 @@ class MainWindow(QMainWindow):
         if not self._native_frame_ready:
             self._native_frame_ready = True
             restore_native_frame(self)
+            self.media_controls.attach(int(self.winId()))  # окно уже настоящее — winId безопасен
 
     def nativeEvent(self, event_type, message):
         if IS_WINDOWS and event_type == b"windows_generic_MSG" and self._native_frame_ready:
@@ -881,6 +956,10 @@ class MainWindow(QMainWindow):
 
     def load_video(self, file_path: str):
         file_path = media_key(file_path)
+        self._hide_next_episode()  # открыли что-то — предложение следующей серии больше не нужно
+        self._chapters = []
+        self._next_dismissed = False
+        self._credits_offered = False
 
         self._save_progress()
         if is_url(file_path):
@@ -897,6 +976,7 @@ class MainWindow(QMainWindow):
         # длительность прямо во время setSource, и update_duration должен их видеть
         self._pending_position = self._resume_position(file_path)
         self.current_file_path = file_path
+        self._refresh_home()  # видео вместо «Продолжить просмотр»
         # Память видео: дорожки и скорость, выбранные в прошлый раз.
         # До открытия: дорожки Qt придут уже к новому видео
         audio_track, subtitle, speed = self.history.get_state(file_path)
@@ -910,6 +990,7 @@ class MainWindow(QMainWindow):
 
         self.controls.update_track_info(file_path, 0)
         self.controls.cover.set_placeholder()
+        self.media_controls.set_title(display_name(file_path), "Lucent")
         if not is_url(file_path):  # обложка по сети — лишняя загрузка; у ссылки — значок
             self.thumbnailer.request(file_path)
         self.playlist.add_video(file_path)
@@ -949,6 +1030,13 @@ class MainWindow(QMainWindow):
     def _on_video_finished(self):
         self._save_progress()  # досмотренное — в следующий раз с начала
         action = self.settings.get("on_end")
+        if self._next_episode:
+            return  # карточка уже идёт (с начала титров) — досчитает сама
+        if action != "repeat" and self.settings.get("series_autoplay") and not self._next_dismissed:
+            next_episode = find_next_episode(self.current_file_path, self.playlist.video_files)
+            if next_episode:
+                self._offer_next_episode(next_episode)
+                return
         if action == "repeat":
             # Не прямо из сигнала «конец файла»: там Qt ещё останавливается и play() теряется
             QTimer.singleShot(0, self._restart)
@@ -956,6 +1044,82 @@ class MainWindow(QMainWindow):
             self.next_video()
         else:
             self._set_play_state(False)
+
+    # --- Сериалы: «Следующая серия» с обратным отсчётом ---
+
+    NEXT_EPISODE_MS = 5000
+
+    def _offer_next_episode(self, path: str, playing: bool = False):
+        """playing — предлагаем во время титров: видео продолжает идти"""
+        self._next_episode = path
+        heading = tr("Следующая серия")
+        episode = parse_episode(Path(path).name)
+        if episode:
+            heading += "  ·  " + tr("Сезон {}, серия {}").format(*episode)
+        for frame in self._video_frames():
+            frame.show_next_episode(display_name(path), heading,
+                                    tr("Смотреть сейчас"), tr("Отмена"))
+        self._next_clock.start()
+        self._next_timer.start()
+        if not playing:
+            self._set_play_state(False)
+
+    def _tick_next_episode(self):
+        progress = min(1.0, self._next_clock.elapsed() / self.NEXT_EPISODE_MS)
+        for frame in self._video_frames():
+            frame.set_next_progress(progress)
+        if progress >= 1.0:
+            self._accept_next_episode()
+
+    def _accept_next_episode(self):
+        path = self._next_episode
+        self._hide_next_episode()
+        if path:
+            self.playlist.add_video(path)
+            self.load_video(path)
+
+    def _cancel_next_episode(self):
+        """«Отмена»: больше не предлагать у этого видео (и в конце тоже)"""
+        self._next_dismissed = True
+        self._hide_next_episode()
+
+    def _hide_next_episode(self):
+        self._next_timer.stop()
+        self._next_episode = None
+        for frame in self._video_frames():
+            frame.hide_next_episode()
+
+    # --- Главы: «Пропустить вступление», титры ---
+
+    def _load_chapters(self):
+        """Новый файл загружен — прочитать его главы (Qt этого не умеет)"""
+        path = self.current_file_path
+        self._chapters = read_chapters(path, self.player.duration()) if path and not is_url(path) else []
+
+    def _check_chapters(self, position: int):
+        skip = intro_skip_target(self._chapters, position) if self._chapters else None
+        text = tr("Пропустить вступление") if skip else ""
+        for frame in self._video_frames():
+            frame.set_skip_intro(text)
+        # Начались титры — сразу предложить следующую серию, как Netflix
+        credits = credits_start(self._chapters) if self._chapters else None
+        if credits is not None and self._credits_offered and self._next_episode and position < credits - 1000:
+            # Перемотали назад из титров — не переключать серию посреди просмотра
+            self._credits_offered = False
+            self._hide_next_episode()
+            return
+        if (credits is not None and position >= credits and not self._credits_offered and not self._next_episode
+                and not self._next_dismissed and self.settings.get("series_autoplay")
+                and self.settings.get("on_end") != "repeat" and self.player.is_playing()):
+            self._credits_offered = True
+            next_episode = find_next_episode(self.current_file_path, self.playlist.video_files)
+            if next_episode:
+                self._offer_next_episode(next_episode, playing=True)
+
+    def _skip_intro(self):
+        target = intro_skip_target(self._chapters, self.player.get_position())
+        if target:
+            self.player.set_position(target)
 
     def _restart(self):
         if self.current_file_path:
@@ -986,6 +1150,7 @@ class MainWindow(QMainWindow):
             self.audio.unload()
             self.seek_preview.set_source(None)
             self.current_file_path = None
+            self.media_controls.set_title("")
             self.ambient.reset()
             self.root.reset_colors()
             self._set_play_state(False)
@@ -998,6 +1163,8 @@ class MainWindow(QMainWindow):
         self.playlist.remove_path(path)
         if self.current_file_path:
             self.playlist.select_video(self.current_file_path)  # подсветка — снова на играющем
+        else:
+            self._refresh_home()  # ничего не играет — «Продолжить просмотр»
 
     def play_selected_video(self, item):
         file_path = self.playlist.get_video_path(self.playlist.row(item))
@@ -1039,6 +1206,7 @@ class MainWindow(QMainWindow):
             pass
 
     def update_position(self, position: int):
+        self._check_chapters(position)
         slider = self.controls.position_slider
         slider.sync(position)
         # Время — по ручке: пока её тянут, видно, куда будет перемотка
@@ -1072,8 +1240,25 @@ class MainWindow(QMainWindow):
         self.fs_controls.set_play_button_state(is_playing)
         if self.mini:
             self.mini.set_play_button_state(is_playing)
+        if self.current_file_path:
+            self.media_controls.set_status(media_controls.STATUS_PLAYING if is_playing
+                                           else media_controls.STATUS_PAUSED)
+        else:
+            self.media_controls.set_status(media_controls.STATUS_CLOSED)
+
+    def _on_media_button(self, button: int):
+        """Медиакнопка клавиатуры/наушников или кнопка во всплывающей панели Windows"""
+        if button == media_controls.PLAY and not self.player.is_playing():
+            self.play_pause()
+        elif button == media_controls.PAUSE and self.player.is_playing():
+            self.play_pause()
+        elif button == media_controls.NEXT:
+            self.next_video()
+        elif button == media_controls.PREVIOUS:
+            self.prev_video()
 
     def handle_player_error(self, error_message: str):
+        logs.log.warning("Плеер: %s — %s", error_message, self.current_file_path)
         # Плеер уже остановлен, а сигнала о смене состояния может не быть
         self._set_play_state(False)
         QMessageBox.critical(self, tr("Ошибка плеера"), error_message)
@@ -1086,7 +1271,7 @@ class MainWindow(QMainWindow):
         position = 0 if finished else self.player.get_position()
         self.history.save_video(self.current_file_path, position)
         self.history.save_state(self.current_file_path, self.audio.state(), self.subtitles.state(),
-                                self.player.player.playbackRate())
+                                self.player.player.playbackRate(), self.player.duration())
 
     def _autosave_position(self):
         self._save_progress()

@@ -11,12 +11,15 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QStyle,
     QStyleOptionSlider,
+    QSizePolicy,
+    QWidget,
 )
 from core.i18n import bind, tr
 from core.media_formats import display_name, is_url
 from PyQt6.QtCore import Qt, QPointF, QRectF, QElapsedTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QPainter, QPen
 
+from ui.anim import SmoothAnimation
 from ui.cover_art import CoverArtWidget
 from ui.video_frame import ASPECT_MODES
 from ui.glass import GlassPanel, make_glass_menu
@@ -33,16 +36,17 @@ def _round_btn(btn: QPushButton, size: int) -> QPushButton:
 
 
 def make_icon_btn(icon: str, size: int, palette=None) -> QPushButton:
-    """Круглая стеклянная кнопка со значком (объём и тень — GlassLook)"""
-    btn = _round_btn(IconButton(icon, 16, palette), size)
+    """Круглая кнопка со значком. Второстепенная — плоская: подложка только при
+    наведении; выпуклое стекло — у главных (Play, «+», плейлист)"""
+    btn = _round_btn(IconButton(icon, 18, palette), size)  # без подложки значок чуть крупнее
     btn.setObjectName("icon_btn")
-    GlassLook(btn, palette=palette)
+    GlassLook(btn, kind="flat", palette=palette)
     return btn
 
 
 def make_control_btn(icon: str, size: int, palette=None) -> QPushButton:
     btn = make_icon_btn(icon, size, palette)
-    btn.icon_size_px = 18
+    btn.icon_size_px = 20
     btn.setObjectName("control_btn")
     return btn
 
@@ -53,6 +57,29 @@ def make_play_btn(palette=None) -> QPushButton:
     bind(btn, "setToolTip", "Воспроизвести (Пробел)")
     GlassLook(btn, kind="play", palette=palette)  # объёмная, с мягкой тенью
     return btn
+
+
+class ElideLabel(QLabel):
+    """Надпись, которая не раздвигает панель: длинный текст обрезается с «…»"""
+
+    def __init__(self):
+        super().__init__()
+        self._full = ""
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+    def setText(self, text: str):
+        self._full = text
+        self._elide()
+
+    def text(self) -> str:
+        return self._full
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self):
+        super().setText(self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, max(self.width(), 0)))
 
 
 def format_time(ms: int) -> str:
@@ -142,14 +169,69 @@ class SeekSlider(QSlider):
     # до этого старые значения позиции не возвращают ручку назад
     SETTLE_MS = 800
     SETTLE_TOLERANCE_MS = 1500
+    # Как у YouTube: тонкая полоса без ручки; под мышью — толще и с ручкой
+    THIN, THICK = 4.0, 8.0
+    HANDLE = 14.0
+    GROW_MS = 160
 
-    def __init__(self):
+    def __init__(self, palette=None):
         super().__init__(Qt.Orientation.Horizontal)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # стрелки — горячие клавиши окна
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMouseTracking(True)  # превью кадра при наведении
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self._palette = palette  # None — текущая тема (полноэкранная и мини — всегда тёмные)
         self._seek_target = None
         self._seek_clock = QElapsedTimer()
+        self._grow = 0.0  # 0 — тонкая, 1 — под мышью
+        self._grow_from = self._grow_to = 0.0
+        self._grow_anim = SmoothAnimation(self.GROW_MS, self)
+        self._grow_anim.step.connect(self._on_grow)
+
+    # ----- вид -----
+
+    def _animate_grow(self, target: float):
+        if target == self._grow_to and (self._grow_anim.is_running() or self._grow == target):
+            return
+        self._grow_from, self._grow_to = self._grow, target
+        self._grow_anim.start()
+
+    def _on_grow(self, t: float):
+        self._grow = self._grow_from + (self._grow_to - self._grow_from) * t
+        self.update()
+
+    def enterEvent(self, event):
+        self._animate_grow(1.0)
+        super().enterEvent(event)
+
+    def paintEvent(self, event):
+        pal = self._palette or T
+        opt = QStyleOptionSlider()
+        self.initStyleOption(opt)
+        style = self.style()
+        groove = style.subControlRect(QStyle.ComplexControl.CC_Slider, opt, QStyle.SubControl.SC_SliderGroove, self)
+        handle = style.subControlRect(QStyle.ComplexControl.CC_Slider, opt, QStyle.SubControl.SC_SliderHandle, self)
+        # Те же координаты, что у _value_at: куда кликнули — там и ручка
+        span = max(groove.width() - handle.width(), 1)
+        left = groove.x() + handle.width() / 2
+        has_range = self.maximum() > self.minimum()
+        x = left + (QStyle.sliderPositionFromValue(self.minimum(), self.maximum(), self.value(), span)
+                    if has_range else 0)
+        thickness = self.THIN + (self.THICK - self.THIN) * self._grow
+        cy = self.height() / 2
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        track = QRectF(left - thickness / 2, cy - thickness / 2, span + thickness, thickness)
+        p.setBrush(pal.color("groove"))
+        p.drawRoundedRect(track, thickness / 2, thickness / 2)
+        if has_range:
+            p.setBrush(pal.color("text"))
+            p.drawRoundedRect(QRectF(track.left(), track.top(), x - track.left() + thickness / 2, thickness),
+                              thickness / 2, thickness / 2)
+            radius = self.HANDLE / 2 * self._grow
+            if radius > 0.5:
+                p.drawEllipse(QPointF(x, cy), radius, radius)
 
     def _value_at(self, x: float) -> int:
         opt = QStyleOptionSlider()
@@ -185,6 +267,7 @@ class SeekSlider(QSlider):
     def leaveEvent(self, event):
         if not self.isSliderDown():
             self.hover_left.emit()
+            self._animate_grow(0.0)
         super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event):
@@ -193,6 +276,8 @@ class SeekSlider(QSlider):
             self._seek_target = self.value()
             self._seek_clock.start()
             self.seek_requested.emit(self.value())
+            if not self.rect().contains(event.position().toPoint()):
+                self._animate_grow(0.0)  # тянули и отпустили уже не над полосой
             event.accept()
         else:
             super().mouseReleaseEvent(event)
@@ -226,7 +311,7 @@ class SkipButton(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setObjectName("control_btn")
-        GlassLook(self, palette=palette)
+        GlassLook(self, kind="flat", palette=palette)
         self.set_seconds(seconds)
 
     def set_seconds(self, seconds: int):
@@ -359,7 +444,7 @@ class ControlsWidget(GlassPanel):
 
         self.cover = CoverArtWidget(56)
 
-        self.title_label = QLabel()
+        self.title_label = ElideLabel()
         title_font = QFont()
         title_font.setPointSize(12)
         title_font.setWeight(QFont.Weight.DemiBold)
@@ -380,7 +465,6 @@ class ControlsWidget(GlassPanel):
         left_layout.addWidget(self.playlist_button)
         left_layout.addWidget(self.cover)
         left_layout.addLayout(info_layout)
-        left_layout.addStretch()
 
         # ----- 3. ЦЕНТР: кнопки управления -----
         self.prev_button = make_control_btn(Icons.PREVIOUS, 40)
@@ -403,7 +487,7 @@ class ControlsWidget(GlassPanel):
         # ----- 4. ПРАВАЯ ЧАСТЬ: время, скорость, громкость -----
         self.time_label = QLabel("0:00 / 0:00")
         self.time_label.setObjectName("time_label")
-        self.time_label.setMinimumWidth(120)
+        self.time_label.setMinimumWidth(108)
         self.time_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self.speed_button = QPushButton("1.0x")
@@ -438,7 +522,7 @@ class ControlsWidget(GlassPanel):
         self.volume_slider = QSlider(Qt.Orientation.Horizontal)
         self.volume_slider.setRange(0, 100)
         self.volume_slider.setValue(50)
-        self.volume_slider.setFixedWidth(100)
+        self.volume_slider.setFixedWidth(84)
         bind(self.volume_slider, "setToolTip", "Громкость (↑/↓)")
 
         self.mini_button = make_icon_btn(Icons.MINI_PLAYER, 36)
@@ -448,23 +532,43 @@ class ControlsWidget(GlassPanel):
         bind(self.fullscreen_button, "setToolTip", "Полный экран (F)")
 
         right_layout = QHBoxLayout()
-        right_layout.setSpacing(8)
+        right_layout.setSpacing(4)
+        # Редкое (формат, скорость, звуковые дорожки) — в меню «⋯»: панель не перегружена.
+        # Скорость видна отметкой, только когда она не обычная
+        self.more_button = make_icon_btn(Icons.MORE, 36)
+        bind(self.more_button, "setToolTip", "Ещё: скорость, формат, звук")
+        self.aspect_button.hide()
+        # Место под отметку скорости занято всегда: появилась — кнопки в центре не сдвигаются
+        policy = self.speed_button.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.speed_button.setSizePolicy(policy)
+        self.speed_button.hide()
+
         right_layout.addWidget(self.time_label)
-        right_layout.addWidget(self.aspect_button)
         right_layout.addWidget(self.speed_button)
-        right_layout.addWidget(self.audio_button)
         right_layout.addWidget(self.subtitle_button)
         right_layout.addWidget(self.mute_button)
         right_layout.addWidget(self.volume_slider)
+        right_layout.addWidget(self.more_button)
         right_layout.addWidget(self.mini_button)
         right_layout.addWidget(self.fullscreen_button)
 
         # ----- 5. НИЖНИЙ РЯД -----
+        # Края одинаковой ширины — кнопки в центре стоят точно посередине панели.
+        # Правому краю не меньше его содержимого: в узком окне центр сдвигается
+        # влево, а кнопки справа не обрезаются; название слева сокращается с «…»
+        left_side, right_side = QWidget(), QWidget()
+        left_side.setLayout(left_layout)
+        right_side.setLayout(right_layout)
+        for side in (left_side, right_side):
+            side.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            side.layout().setContentsMargins(0, 0, 0, 0)
+        right_side.setMinimumWidth(right_layout.sizeHint().width())
         bottom_row = QHBoxLayout()
         bottom_row.setContentsMargins(18, 2, 18, 14)
-        bottom_row.addLayout(left_layout, stretch=3)
-        bottom_row.addLayout(center_layout, stretch=2)
-        bottom_row.addLayout(right_layout, stretch=3)
+        bottom_row.addWidget(left_side, stretch=1)
+        bottom_row.addLayout(center_layout)
+        bottom_row.addWidget(right_side, stretch=1)
 
         # ----- 6. ГЛАВНЫЙ ВЕРТИКАЛЬНЫЙ ЛЕЙАУТ -----
         main_layout = QVBoxLayout()
@@ -497,7 +601,7 @@ class ControlsWidget(GlassPanel):
         """Перестроить стили под текущую тему"""
         self.setStyleSheet(control_styles())
         self.title_label.setStyleSheet(f"color: {T.text};")
-        self.subtitle_label.setStyleSheet(f"color: {T.text_sub}; font-size: 11px;")
+        self.subtitle_label.setStyleSheet(f"color: {T.text_sub}; font-size: 12px;")
         self.cover.apply_theme()
         self.update()
 
@@ -533,6 +637,7 @@ class ControlsWidget(GlassPanel):
 
     def set_speed_text(self, text: str):
         self.speed_button.setText(text)
+        self.speed_button.setVisible(text != "1.0x")  # обычная скорость — без отметки
         if text in self.SPEEDS:
             self._current_speed_index = self.SPEEDS.index(text)
 

@@ -42,16 +42,20 @@ class GlassLook(QObject):
         self.palette = palette      # None — текущая тема (полноэкранная панель — всегда тёмная)
         button.setAttribute(Qt.WidgetAttribute.WA_Hover)
         button.installEventFilter(self)
-        # Мягкий переход в фон: размытая тень вокруг кнопки
-        self.shadow = QGraphicsDropShadowEffect(button)
-        self.shadow.setBlurRadius(18 if kind == "play" else 14)
-        self.shadow.setOffset(0, 2 if kind == "play" else 1.5)
-        button.setGraphicsEffect(self.shadow)
+        # Мягкий переход в фон: размытая тень вокруг кнопки.
+        # «flat» — второстепенные кнопки: только значок, подсветка при наведении, без тени
+        self.shadow = None
+        if kind != "flat":
+            self.shadow = QGraphicsDropShadowEffect(button)
+            self.shadow.setBlurRadius(18 if kind == "play" else 14)
+            self.shadow.setOffset(0, 2 if kind == "play" else 1.5)
+            button.setGraphicsEffect(self.shadow)
         self.retheme()
         GlassLook._all.add(self)
 
     def retheme(self):
-        self.shadow.setColor((self.palette or T).color("glass_shadow"))
+        if self.shadow is not None:
+            self.shadow.setColor((self.palette or T).color("glass_shadow"))
         self.button.update()
 
     @classmethod
@@ -73,6 +77,20 @@ class GlassLook(QObject):
             p.setOpacity(0.55)
         rect = QRectF(b.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         radius = rect.height() / 2 if self.radius is None else self.radius
+        if self.kind == "flat":
+            pal = self.palette or T
+            if b.isDown():
+                fill = pal.color("fill_pressed")
+            elif b.underMouse() and b.isEnabled():
+                fill = pal.color("fill_hover")
+            else:
+                p.end()
+                return
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(fill)
+            p.drawRoundedRect(rect, radius, radius)
+            p.end()
+            return
         paint_glass(p, rect, radius, self.palette or T, self.kind,
                     hovered=b.underMouse() and b.isEnabled(), down=b.isDown())
         p.end()

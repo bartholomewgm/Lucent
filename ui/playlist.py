@@ -1,12 +1,14 @@
 import random
 
 from PyQt6.QtWidgets import QAbstractItemView, QListWidget, QListWidgetItem, QWidget, QLabel, QVBoxLayout
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QRectF, Qt, pyqtSignal
+from PyQt6.QtGui import QFont, QPainter
 from core.i18n import tr
 from core.media_formats import display_name, is_video, media_key
 
 from ui.glass import make_glass_menu
-from ui.styles import T
+from ui.icons import Icons, draw_icon
+from ui.styles import FONT_NAME, T
 
 
 class PlaylistWidget(QListWidget):
@@ -31,6 +33,31 @@ class PlaylistWidget(QListWidget):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.apply_theme()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.count():
+            return
+        # Пустая очередь: подсказка вместо пустой стеклянной панели
+        p = QPainter(self.viewport())
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        area = QRectF(self.viewport().rect())
+        top = area.height() * 0.32
+        size = 34
+        draw_icon(p, Icons.VIDEO, QRectF(area.center().x() - size / 2, top, size, size), T.color("text_muted"))
+        title = QFont(FONT_NAME)
+        title.setPixelSize(14)
+        title.setWeight(QFont.Weight.DemiBold)
+        p.setFont(title)
+        p.setPen(T.color("text"))
+        p.drawText(QRectF(12, top + size + 14, area.width() - 24, 22), Qt.AlignmentFlag.AlignCenter, tr("Очередь пуста"))
+        hint = QFont(FONT_NAME)
+        hint.setPixelSize(12)
+        p.setFont(hint)
+        p.setPen(T.color("text_sub"))
+        p.drawText(QRectF(16, top + size + 40, area.width() - 32, 60),
+                   Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap,
+                   tr("Перетащите видео сюда или нажмите +"))
 
     def apply_theme(self):
         self.setStyleSheet(f"""

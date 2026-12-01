@@ -147,6 +147,152 @@ Item {
         }
     }
 
+    // ----- «Следующая серия»: карточка с обратным отсчётом, как на Netflix -----
+
+    property string nextTitle: ""          // пусто — карточки нет
+    property real nextProgress: 0          // 0…1: сколько отсчёта прошло
+    property string nextHeading: ""        // подписи — из Python (перевод)
+    property string nextWatchText: ""
+    property string nextCancelText: ""
+    // Где карточка — Python не считает клик по ней кликом по видео (пауза)
+    readonly property rect nextCardRect: nextCard.visible
+        ? Qt.rect(nextCard.x, nextCard.y, nextCard.width, nextCard.height) : Qt.rect(0, 0, 0, 0)
+    signal nextAccepted()
+    signal nextCancelled()
+    // В конце видео Qt убирает последний кадр — картинки нет; тогда карточка в углу всей области
+    readonly property rect cardArea: root.pictureRect.width > 0 ? root.pictureRect : Qt.rect(0, 0, root.width, root.height)
+
+    Rectangle {
+        id: nextCard
+        visible: root.nextTitle !== ""
+        width: Math.min(340, root.cardArea.width - 32)
+        height: nextColumn.implicitHeight + 32
+        x: root.cardArea.x + root.cardArea.width - width - 20
+        // В полном экране — выше: внизу появляется панель управления
+        y: root.cardArea.y + root.cardArea.height - height - (root.rounded ? 20 : 200)
+        radius: 16
+        color: "#eb141418"
+        border.color: "#33ffffff"
+        border.width: 1
+
+        Column {
+            id: nextColumn
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 4
+
+            Text {
+                text: root.nextHeading
+                color: "#b3ffffff"
+                font.family: root.fontFamily
+                font.pixelSize: 12
+            }
+            Text {
+                width: parent.width
+                text: root.nextTitle
+                color: "white"
+                elide: Text.ElideRight
+                font.family: root.fontFamily
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+            }
+            Item { width: 1; height: 8 }
+            Row {
+                spacing: 8
+                // «Смотреть сейчас»: светлая кнопка, отсчёт заполняет её слева направо
+                Rectangle {
+                    id: watchButton
+                    width: watchLabel.implicitWidth + 32
+                    height: 36
+                    radius: 18
+                    color: "#d9ffffff"
+                    // Заполнение отсчёта — той же скруглённой формы, что кнопка;
+                    // обрезается только справа (clip у прямоугольника углы не скругляет)
+                    Item {
+                        width: parent.width * root.nextProgress
+                        height: parent.height
+                        clip: true
+                        Rectangle {
+                            width: watchButton.width
+                            height: watchButton.height
+                            radius: watchButton.radius
+                            color: "white"
+                        }
+                    }
+                    Text {
+                        id: watchLabel
+                        anchors.centerIn: parent
+                        text: root.nextWatchText
+                        color: "#0a0c14"
+                        font.family: root.fontFamily
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.nextAccepted()
+                    }
+                }
+                Rectangle {
+                    width: cancelLabel.implicitWidth + 32
+                    height: 36
+                    radius: 18
+                    color: cancelArea.containsMouse ? "#33ffffff" : "#1fffffff"
+                    Text {
+                        id: cancelLabel
+                        anchors.centerIn: parent
+                        text: root.nextCancelText
+                        color: "white"
+                        font.family: root.fontFamily
+                        font.pixelSize: 13
+                    }
+                    MouseArea {
+                        id: cancelArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.nextCancelled()
+                    }
+                }
+            }
+        }
+    }
+
+    // ----- «Пропустить вступление»: пока идёт глава вступления -----
+
+    property string skipText: ""           // пусто — кнопки нет
+    readonly property rect skipRect: skipButton.visible
+        ? Qt.rect(skipButton.x, skipButton.y, skipButton.width, skipButton.height) : Qt.rect(0, 0, 0, 0)
+    signal skipRequested()
+
+    Rectangle {
+        id: skipButton
+        visible: root.skipText !== "" && root.nextTitle === ""
+        width: skipLabel.implicitWidth + 40
+        height: 40
+        radius: 20
+        x: root.cardArea.x + root.cardArea.width - width - 20
+        y: root.cardArea.y + root.cardArea.height - height - (root.rounded ? 20 : 200)
+        color: skipArea.containsMouse ? "white" : "#e6ffffff"
+        Text {
+            id: skipLabel
+            anchors.centerIn: parent
+            text: root.skipText
+            color: "#0a0c14"
+            font.family: root.fontFamily
+            font.pixelSize: 14
+            font.weight: Font.DemiBold
+        }
+        MouseArea {
+            id: skipArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.skipRequested()
+        }
+    }
+
     // ----- Короткие сообщения: «Субтитры: English», «Задержка: +50 мс» -----
 
     property string osdText: ""

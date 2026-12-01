@@ -72,7 +72,7 @@ class FullscreenControls(GlassPanel):
         time_row.addStretch()
         time_row.addWidget(self.total_label)
 
-        self.position_slider = SeekSlider()
+        self.position_slider = SeekSlider(OVERLAY)
         self.position_slider.setRange(0, 0)
         self.position_slider.valueChanged.connect(
             lambda value: self.current_label.setText(format_time(value))
@@ -116,8 +116,10 @@ class FullscreenControls(GlassPanel):
         right_layout = QHBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.addStretch()
-        right_layout.addWidget(self.audio_button)
+        self.more_button = make_icon_btn(Icons.MORE, 38, OVERLAY)
+        bind(self.more_button, "setToolTip", "Ещё: скорость, формат, звук")
         right_layout.addWidget(self.subtitle_button)
+        right_layout.addWidget(self.more_button)
         right_layout.addWidget(self.exit_button)
 
         buttons_row = QHBoxLayout()

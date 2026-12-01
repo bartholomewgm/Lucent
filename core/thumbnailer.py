@@ -3,9 +3,24 @@
 на ~10% длительности и отдаёт кадр. Основной плеер при этом не трогается.
 """
 
+import hashlib
+from pathlib import Path
+
 from PyQt6.QtCore import QObject, QTimer, QUrl, Qt, pyqtSignal
 from PyQt6.QtGui import QImage
 from PyQt6.QtMultimedia import QMediaPlayer, QVideoSink
+
+
+def _cache_file(path: str):
+    """Обложка на диске (рядом с историей): экран «Продолжить просмотр» открывается сразу.
+    В ключе — размер и время изменения: файл заменили — снимем кадр заново"""
+    import core.history as history  # путь к базе тесты подменяют — читаем на месте
+    try:
+        stat = Path(path).stat()
+    except OSError:
+        return None
+    key = hashlib.sha1(f"{path}|{stat.st_size}|{stat.st_mtime_ns}".encode("utf-8")).hexdigest()
+    return history._DB_PATH.parent / "thumbs" / f"{key}.jpg"
 
 
 def _is_dark(image: QImage) -> bool:
@@ -21,6 +36,7 @@ def _is_dark(image: QImage) -> bool:
 
 class Thumbnailer(QObject):
     ready = pyqtSignal(str, QImage)  # путь, кадр
+    failed = pyqtSignal(str)         # кадр снять не удалось
 
     POSITIONS = (0.10, 0.25, 0.50)  # доли длительности: если кадр тёмный — берём дальше
     THUMB_SIZE = 256
@@ -44,6 +60,12 @@ class Thumbnailer(QObject):
         self._timeout.timeout.connect(self._give_up)
 
     def request(self, path: str):
+        if path not in self._cache:
+            cached = _cache_file(path)
+            if cached and cached.exists():
+                image = QImage(str(cached))
+                if not image.isNull():
+                    self._cache[path] = image
         if path in self._cache:
             image = self._cache[path]
             QTimer.singleShot(0, lambda: self.ready.emit(path, image))
@@ -79,11 +101,18 @@ class Thumbnailer(QObject):
             return
         path = self._path
         self._cache[path] = image
+        cached = _cache_file(path)
+        if cached:
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            image.save(str(cached), "JPG", 85)
         self._reset()
         self.ready.emit(path, image)
 
     def _give_up(self):
+        path = self._path
         self._reset()  # нет видеодорожки или файл не открылся — остаётся значок
+        if path:
+            self.failed.emit(path)
 
     def _reset(self):
         self._timeout.stop()

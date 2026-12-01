@@ -35,7 +35,8 @@ class Palette:
 
 
 _DARK_COMMON = dict(
-    text=(255, 255, 255, 255), text_sub=(235, 235, 245, 158), text_muted=(235, 235, 245, 82),
+    # Второстепенный текст поярче, чем у iOS (60%/30%): на стекле и градиенте он терялся
+    text=(255, 255, 255, 255), text_sub=(235, 235, 245, 186), text_muted=(235, 235, 245, 105),
     fill=(255, 255, 255, 18), fill_hover=(255, 255, 255, 36), fill_pressed=(255, 255, 255, 51),
     stroke=(255, 255, 255, 41), accent=(10, 132, 255, 255), accent_soft=(10, 132, 255, 71),
     card=(255, 255, 255, 13), segmented=(255, 255, 255, 18), segment_checked=(255, 255, 255, 56),
@@ -68,7 +69,7 @@ THEMES = {
     "light": Palette(
         "light", flat=True, blobs=None, glow=(150, 125, 105), edge=(10, 16),
         colors=dict(
-            text=(28, 28, 30, 255), text_sub=(60, 60, 67, 153), text_muted=(60, 60, 67, 77),
+            text=(28, 28, 30, 255), text_sub=(60, 60, 67, 180), text_muted=(60, 60, 67, 100),
             fill=(0, 0, 0, 13), fill_hover=(0, 0, 0, 23), fill_pressed=(0, 0, 0, 36),
             stroke=(0, 0, 0, 31), accent=(0, 122, 255, 255), accent_soft=(0, 122, 255, 46),
             card=(0, 0, 0, 10), segmented=(0, 0, 0, 15), segment_checked=(255, 255, 255, 255),

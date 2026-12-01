@@ -39,16 +39,33 @@ class HistoryManager:
         columns = {row[1] for row in self.cursor.execute("PRAGMA table_info(history)")}
         for name, definition in (("audio_track", "INTEGER DEFAULT -1"),
                                  ("subtitle", "TEXT DEFAULT ''"),
-                                 ("speed", "REAL DEFAULT 1.0")):
+                                 ("speed", "REAL DEFAULT 1.0"),
+                                 ("duration", "INTEGER DEFAULT 0")):
             if name not in columns:
                 self.cursor.execute(f"ALTER TABLE history ADD COLUMN {name} {definition}")
         self.connection.commit()
 
-    def save_state(self, file_path, audio_track: int, subtitle: str, speed: float):
-        """Что выбрано у видео: звуковая дорожка, субтитры, скорость (строка уже есть — save_video)"""
+    def save_state(self, file_path, audio_track: int, subtitle: str, speed: float, duration: int = 0):
+        """Что выбрано у видео: звуковая дорожка, субтитры, скорость, а также длительность —
+        для полоски на экране «Продолжить просмотр» (строка уже есть — save_video)"""
         self.cursor.execute(
-            "UPDATE history SET audio_track = ?, subtitle = ?, speed = ? WHERE file_path = ?",
-            (audio_track, subtitle, speed, media_key(file_path)))
+            "UPDATE history SET audio_track = ?, subtitle = ?, speed = ?, duration = ? WHERE file_path = ?",
+            (audio_track, subtitle, speed, duration, media_key(file_path)))
+        self.connection.commit()
+
+    def unfinished(self, limit: int = 20) -> list:
+        """Недосмотренные видео, последние сверху: [(путь, место, длительность)].
+        Досмотренные хранятся с местом 0 — сюда не попадают"""
+        self.cursor.execute("""
+            SELECT file_path, position, duration FROM history
+            WHERE position >= 5000 AND (duration = 0 OR position < duration - 10000)
+            ORDER BY last_opened DESC LIMIT ?
+        """, (limit,))
+        return self.cursor.fetchall()
+
+    def forget(self, file_path):
+        """Убрать видео из «Продолжить просмотр»: дальше — с начала"""
+        self.cursor.execute("UPDATE history SET position = 0 WHERE file_path = ?", (media_key(file_path),))
         self.connection.commit()
 
     def get_state(self, file_path) -> tuple:
@@ -62,14 +79,14 @@ class HistoryManager:
         file_path = media_key(file_path)
         self.cursor.execute("""
             UPDATE history
-            SET position = ?, last_opened = CURRENT_TIMESTAMP
+            SET position = ?, last_opened = strftime('%Y-%m-%d %H:%M:%f', 'now')  -- с миллисекундами: порядок «Продолжить просмотр»
             WHERE file_path = ?
         """, (position, file_path))
 
         if self.cursor.rowcount == 0:
             self.cursor.execute("""
                 INSERT INTO history (file_path, position, last_opened)
-                VALUES (?, ?, CURRENT_TIMESTAMP)
+                VALUES (?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))
             """, (file_path, position))
 
         self.connection.commit()

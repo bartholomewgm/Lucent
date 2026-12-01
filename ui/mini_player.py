@@ -77,7 +77,7 @@ class MiniControls(GlassPanel):
     def __init__(self, parent, skip_seconds: int):
         super().__init__(parent, radius=16, tint_alpha=170, palette=OVERLAY)
         self.setFixedHeight(self.HEIGHT)
-        self.position_slider = SeekSlider()
+        self.position_slider = SeekSlider(OVERLAY)
         self.position_slider.setRange(0, 0)
         self.position_slider.setFixedHeight(14)
 
