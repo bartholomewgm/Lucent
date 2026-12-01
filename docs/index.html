@@ -215,7 +215,7 @@
       </a>
       <a class="btn ghost" href="https://github.com/bartholomewgm/Lucent" data-i18n="source_btn">Исходный код</a>
     </div>
-    <div class="meta"><span data-i18n="meta">Windows 10 и 11 · бесплатно · открытый код (GPL v3)</span><span class="version"></span></div>
+    <div class="meta"><span data-i18n="meta">Windows 10 и 11 · бесплатно · открытый код (GPL v3)</span></div>
     <div class="demo-wrap">
       <div class="demo-hint" id="d-hint">Это живое демо</div>
       <div class="app theme-gradient" id="demo" tabindex="0" aria-label="Lucent demo">
@@ -406,7 +406,7 @@
       dl_title: "Спробуйте Lucent",
       dl_small: "Windows 10 і 11, 64 біти",
       license: "Вільна програма за ліцензією", credits: "Усередині:",
-      version: "версія", title: "Lucent — відеоплеєр для Windows"
+      title: "Lucent — відеоплеєр для Windows"
     },
     en: {
       nav_features: "Features", nav_themes: "Themes", nav_picture: "Picture", nav_download: "Download",
@@ -435,7 +435,7 @@
       dl_title: "Try Lucent",
       dl_small: "Windows 10 and 11, 64-bit",
       license: "Free software under the", credits: "Inside:",
-      version: "version", title: "Lucent — video player for Windows"
+      title: "Lucent — video player for Windows"
     }
   };
   // Русский — в самой разметке: запоминаем его как третий язык
@@ -443,10 +443,8 @@
   document.querySelectorAll("[data-i18n]").forEach(el => T.ru[el.dataset.i18n] = el.textContent);
   document.querySelectorAll("[data-i18n-html]").forEach(el => T.ru[el.dataset.i18nHtml] = el.innerHTML);
   document.querySelectorAll("[data-i18n-alt]").forEach(el => T.ru[el.dataset.i18nAlt] = el.alt);
-  T.ru.version = "версия";
   T.ru.title = document.title;
 
-  let release = "";
   function setLang(lang) {
     const t = T[lang] || T.ru;
     document.documentElement.lang = lang;
@@ -454,7 +452,6 @@
     document.querySelectorAll("[data-i18n-html]").forEach(el => { if (t[el.dataset.i18nHtml]) el.innerHTML = t[el.dataset.i18nHtml]; });
     document.querySelectorAll("[data-i18n-alt]").forEach(el => { if (t[el.dataset.i18nAlt]) el.alt = t[el.dataset.i18nAlt]; });
     document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
-    document.querySelectorAll(".version").forEach(el => el.textContent = release ? ` · ${t.version} ${release}` : "");
     document.title = t.title;
     if (window.lucentDemo) window.lucentDemo.setLang(lang);
     try { localStorage.setItem("lang", lang); } catch (e) {}
@@ -468,16 +465,6 @@
   setLang(lang);
 
 
-  // Номер последней версии — из релизов GitHub (нет сети — просто без номера)
-  fetch("https://api.github.com/repos/bartholomewgm/Lucent/releases/latest")
-    .then(r => r.ok ? r.json() : null)
-    .then(data => {
-      if (data && data.tag_name) {
-        release = data.tag_name.replace(/^v/, "");
-        setLang(document.documentElement.lang);
-      }
-    })
-    .catch(() => {});
 </script>
 <script src="assets/demo.js"></script>
 </body>

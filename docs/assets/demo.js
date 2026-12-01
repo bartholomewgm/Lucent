@@ -15,7 +15,7 @@
       off: "Выкл", note: "Anime4K, субтитры, сериалы и остальное — в Lucent для Windows.",
       add: "Добавить видео", queue: "Скрыть или показать очередь", prev: "Предыдущее", next: "Следующее",
       back: "Назад 10 с (←)", fwd: "Вперёд 10 с (→)", play: "Воспроизвести (Пробел)", pause: "Пауза (Пробел)",
-      mute: "Звук (M)", full: "Полный экран (F)", drop: "Отпустите — видео откроется прямо здесь",
+      mute: "Звук (M)", full: "Полный экран (F)", exit_full: "Выйти из полного экрана (Esc)", drop: "Отпустите — видео откроется прямо здесь",
       unsupported: "Браузер не умеет показывать «{}». Lucent умеет: MKV, AVI, TS и ещё десятки форматов.",
       download: "Скачать Lucent", volume: "Громкость {}%", muted: "Без звука", yours: "Ваше видео — не загружается в интернет",
       gl: "Улучшение картинки недоступно: браузер не поддерживает WebGL"
@@ -29,7 +29,7 @@
       off: "Вимк.", note: "Anime4K, субтитри, серіали та інше — у Lucent для Windows.",
       add: "Додати відео", queue: "Сховати або показати чергу", prev: "Попереднє", next: "Наступне",
       back: "Назад 10 с (←)", fwd: "Вперед 10 с (→)", play: "Відтворити (Пробіл)", pause: "Пауза (Пробіл)",
-      mute: "Звук (M)", full: "Повний екран (F)", drop: "Відпустіть — відео відкриється просто тут",
+      mute: "Звук (M)", full: "Повний екран (F)", exit_full: "Вийти з повного екрана (Esc)", drop: "Відпустіть — відео відкриється просто тут",
       unsupported: "Браузер не вміє показувати «{}». Lucent уміє: MKV, AVI, TS і ще десятки форматів.",
       download: "Завантажити Lucent", volume: "Гучність {}%", muted: "Без звуку", yours: "Ваше відео — не завантажується в інтернет",
       gl: "Покращення зображення недоступне: браузер не підтримує WebGL"
@@ -43,7 +43,7 @@
       off: "Off", note: "Anime4K, subtitles, series and the rest — in Lucent for Windows.",
       add: "Add video", queue: "Hide or show the queue", prev: "Previous", next: "Next",
       back: "Back 10 s (←)", fwd: "Forward 10 s (→)", play: "Play (Space)", pause: "Pause (Space)",
-      mute: "Sound (M)", full: "Full screen (F)", drop: "Drop it — the video opens right here",
+      mute: "Sound (M)", full: "Full screen (F)", exit_full: "Exit full screen (Esc)", drop: "Drop it — the video opens right here",
       unsupported: "Your browser can’t play “{}”. Lucent can: MKV, AVI, TS and dozens of other formats.",
       download: "Download Lucent", volume: "Volume {}%", muted: "Muted", yours: "Your video — never uploaded anywhere",
       gl: "Picture enhancement is unavailable: your browser has no WebGL"
@@ -144,15 +144,30 @@ void main() {
     gl = null;
   }
   // Без WebGL показываем сам <video>
-  const picture = gl ? canvas : video;
+  let picture = gl ? canvas : video;
   (gl ? video : canvas).style.display = "none";
   picture.classList.add("app-picture");
+  function dropWebGL() {
+    // Кадры видео WebGL читать нельзя (страница открыта с диска, file://) — обычное видео
+    gl = null;
+    canvas.style.display = "none";
+    canvas.classList.remove("app-picture");
+    picture = video;
+    video.style.display = "";
+    video.classList.add("app-picture");
+    $("d-cas").disabled = true; $("d-deband").disabled = true;
+    $("d-gl-note").hidden = false;
+    layout();
+  }
 
   function draw() {
     if (!gl || video.readyState < 2) return;
     try {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
-    } catch (e) { return; }
+    } catch (e) {
+      if (e && e.name === "SecurityError") dropWebGL();
+      return;
+    }
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(uniforms.texel, 1 / canvas.width, 1 / canvas.height);
     gl.uniform1f(uniforms.sharp, settings.sharpness > 0 ? settings.sharpness / 100 : -1);
@@ -425,6 +440,45 @@ void main() {
     };
     if (actions[k]) { e.preventDefault(); actions[k](); }
   });
+
+  /* ---------- Полный экран: панель поверх видео, прячется вместе с курсором ---------- */
+  const ICON_FULL = '<svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 011-1h4M15 4h4a1 1 0 011 1v4M20 15v4a1 1 0 01-1 1h-4M9 20H5a1 1 0 01-1-1v-4"/></svg>';
+  const ICON_EXIT = '<svg viewBox="0 0 24 24"><path d="M9 4v4a1 1 0 01-1 1H4M20 9h-4a1 1 0 01-1-1V4M15 20v-4a1 1 0 011-1h4M4 15h4a1 1 0 011 1v4"/></svg>';
+  function updateFullButton() {
+    const on = app.classList.contains("fs");
+    const btn = $("d-full");
+    btn.innerHTML = on ? ICON_EXIT : ICON_FULL;
+    btn.dataset.dtTitle = on ? "exit_full" : "full";
+    btn.title = t(btn.dataset.dtTitle);
+    btn.setAttribute("aria-label", btn.title);
+  }
+  const HIDE_MS = 3000;
+  let idleTimer = 0, overControls = false;
+  const controls = app.querySelector(".app-controls");
+  function wake() {
+    app.classList.remove("idle");
+    clearTimeout(idleTimer);
+    if (!app.classList.contains("fs")) return;
+    idleTimer = setTimeout(() => {
+      // На паузе и пока мышь над панелью — не прячем
+      if (!video.paused && !overControls) app.classList.add("idle");
+    }, HIDE_MS);
+  }
+  document.addEventListener("fullscreenchange", () => {
+    const on = document.fullscreenElement === app;
+    app.classList.toggle("fs", on);
+    if (on) panel.classList.remove("open");
+    updateFullButton();
+    wake();
+    layout();
+  });
+  app.addEventListener("pointermove", wake);
+  app.addEventListener("pointerdown", wake);
+  controls.addEventListener("pointerenter", () => { overControls = true; wake(); });
+  controls.addEventListener("pointerleave", () => { overControls = false; wake(); });
+  video.addEventListener("pause", wake);
+  video.addEventListener("play", wake);
+  document.addEventListener("keydown", () => { if (app.classList.contains("fs")) wake(); });
 
   /* ---------- Настройки ---------- */
   function applySettings() {

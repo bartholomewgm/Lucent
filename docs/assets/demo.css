@@ -197,3 +197,22 @@
   .app *, .app { transition: none !important; }
 }
 .app.ready .app-placeholder { display: none; }
+
+/* Полный экран — как в Lucent: видео на весь экран, панель плавает поверх и прячется */
+.app.fs { background: #000; border-radius: 0; border: 0; }
+.app.fs .app-blobs, .app.fs .app-titlebar, .app.fs .app-side, .app.fs .app-panel, .app.fs .app-toggle { display: none; }
+.app.fs .app-body { padding: 0; gap: 0; }
+.app.fs .app-stage, .app.fs .app-picture { border-radius: 0; box-shadow: none; }
+.app.fs .app-controls {
+  position: absolute; left: 50%; bottom: 28px; width: min(960px, calc(100% - 40px)); margin: 0;
+  transform: translateX(-50%); z-index: 4;
+  /* Всегда тёмная панель, в любой теме */
+  --a-panel: rgba(22, 22, 26, .72); --a-panel-border: rgba(255, 255, 255, .12);
+  --a-text: #fff; --a-sub: rgba(235, 235, 245, .72); --a-btn: rgba(255, 255, 255, .12);
+  --a-track: rgba(255, 255, 255, .25); --a-fill: #fff; --a-play-bg: #fff; --a-play-fg: #111;
+  --a-popup: rgba(32, 32, 38, .95);
+  color: #fff; box-shadow: 0 20px 50px -10px rgba(0, 0, 0, .6);
+  transition: opacity .3s ease, transform .3s ease;
+}
+.app.fs.idle { cursor: none; }
+.app.fs.idle .app-controls { opacity: 0; transform: translate(-50%, 14px); pointer-events: none; }
