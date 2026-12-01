@@ -151,7 +151,7 @@
     background: linear-gradient(135deg, rgba(59, 130, 246, .18), rgba(139, 92, 246, .18));
     border: 1px solid var(--line); border-radius: 30px; padding: 56px 28px;
   }
-  .download h2 { font-size: clamp(30px, 4vw, 44px); margin: 0 0 10px; }
+  .download h2 { font-size: clamp(30px, 4vw, 44px); margin: 0 0 28px; }
   .download p { color: var(--sub); margin: 0 0 30px; }
   .download .small { margin-top: 18px; font-size: 14px; color: var(--faint); }
   code {
@@ -255,7 +255,7 @@
         <div class="card">
           <svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="10" rx="3"/><path d="M7 12h.01M11 12h.01M15 10l3 2-3 2"/></svg>
           <h3 data-i18n="f_keys_t">Медиакнопки</h3>
-          <p data-i18n="f_keys_d">Пауза и переключение клавишами клавиатуры и наушников, даже когда окно свёрнуто. Название — в панели Windows.</p>
+          <p data-i18n="f_keys_d">Клавиши паузы и переключения на клавиатуре и наушниках работают, даже когда Lucent свёрнут. Видео видно в панели «Сейчас играет» Windows.</p>
         </div>
         <div class="card">
           <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M3 20h18"/><circle cx="9" cy="20" r="1.5"/></svg>
@@ -316,12 +316,11 @@
     <div class="wrap">
       <div class="box">
         <h2 data-i18n="dl_title">Попробуйте Lucent</h2>
-        <p data-i18n="dl_lead">Установка за минуту, без прав администратора. О новой версии Lucent сообщит сам.</p>
         <a class="btn primary" href="https://github.com/bartholomewgm/Lucent/releases/latest/download/Lucent-Setup.exe">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
           <span data-i18n="download_btn">Скачать для Windows</span>
         </a>
-        <div class="small"><span data-i18n="dl_small">Windows 10 и 11, 64 бита</span><span class="version"></span> · <a href="https://github.com/bartholomewgm/Lucent/releases" data-i18n="dl_all">все версии</a></div>
+        <div class="small"><span data-i18n="dl_small">Windows 10 и 11, 64 бита</span></div>
       </div>
     </div>
   </section>
@@ -349,7 +348,7 @@
       f_resume_t: "Продовжити перегляд", f_resume_d: "Кожне відео пам’ятає місце зупинки, звукову доріжку, субтитри й швидкість. На старті — недодивлене з обкладинками.",
       f_mini_t: "Міні-плеєр", f_mini_d: "Маленьке вікно поверх інших: дивіться й працюйте одночасно. Довкола — м’яке сяйво кольорів відео.",
       f_audio_t: "Звукові доріжки", f_audio_d: "Дубляж, багатоголосий переклад, оригінал — перемикаються клавішею B, улюблена мова вмикається сама.",
-      f_keys_t: "Медіакнопки", f_keys_d: "Пауза й перемикання клавішами клавіатури та навушників, навіть коли вікно згорнуте. Назва — на панелі Windows.",
+      f_keys_t: "Медіакнопки", f_keys_d: "Клавіші паузи й перемикання на клавіатурі та навушниках працюють, навіть коли Lucent згорнуто. Відео видно на панелі «Зараз грає» Windows.",
       f_preview_t: "Прев’ю на перемотці", f_preview_d: "Наведіть мишу на смугу — побачите кадр і час цього місця. Клік — одразу туди.",
       f_formats_t: "Майже будь-які формати", f_formats_d: "MP4, MKV, AVI, MOV, WebM, TS та інші, а ще відео за посиланням і потоки HLS та RTSP.",
       f_lang_t: "Три мови", f_lang_d: "Російська, Українська та English — перемикаються на льоту. Оновлення Lucent перевіряє сам.",
@@ -360,8 +359,8 @@
       pic_deband: "Прибирає «сходинки» на небі та в темних сценах, які залишає стиснення.",
       pic_anime: "Нейромережа для аніме: чисті лінії та збільшення ×2. У режимі «Авто» сама розуміє, що ввімкнено аніме.",
       alt_settings: "Налаштування: покращення зображення",
-      dl_title: "Спробуйте Lucent", dl_lead: "Встановлення за хвилину, без прав адміністратора. Про нову версію Lucent повідомить сам.",
-      dl_small: "Windows 10 і 11, 64 біти", dl_all: "усі версії",
+      dl_title: "Спробуйте Lucent",
+      dl_small: "Windows 10 і 11, 64 біти",
       license: "Вільна програма за ліцензією", credits: "Усередині:",
       version: "версія", title: "Lucent — відеоплеєр для Windows"
     },
@@ -378,7 +377,7 @@
       f_resume_t: "Continue watching", f_resume_d: "Every video remembers where you stopped, its audio track, subtitles and speed. At start — unfinished videos with covers.",
       f_mini_t: "Mini player", f_mini_d: "A small window on top of the others: watch and work at the same time, wrapped in a soft glow of the video’s colours.",
       f_audio_t: "Audio tracks", f_audio_d: "Dubs, voice-overs, the original — switch with the B key; your favourite language turns on by itself.",
-      f_keys_t: "Media keys", f_keys_d: "Pause and skip with keyboard and headphone keys, even when the window is minimised. The title shows in the Windows flyout.",
+      f_keys_t: "Media keys", f_keys_d: "Pause and skip keys on your keyboard and headphones work even when Lucent is minimised. The video shows in the Windows “Now playing” panel.",
       f_preview_t: "Seek preview", f_preview_d: "Hover over the seek bar to see the frame and time of that spot. Click to jump there.",
       f_formats_t: "Almost any format", f_formats_d: "MP4, MKV, AVI, MOV, WebM, TS and more — plus videos by link and HLS and RTSP streams.",
       f_lang_t: "Three languages", f_lang_d: "Russian, Ukrainian and English — switch on the fly. Lucent checks for updates by itself.",
@@ -389,8 +388,8 @@
       pic_deband: "Removes the “steps” in skies and dark scenes left by compression.",
       pic_anime: "A neural network for anime: clean lines and 2× upscaling. In “Auto” it figures out by itself that anime is playing.",
       alt_settings: "Settings: picture enhancement",
-      dl_title: "Try Lucent", dl_lead: "Installs in a minute, no administrator rights needed. Lucent tells you when a new version is out.",
-      dl_small: "Windows 10 and 11, 64-bit", dl_all: "all versions",
+      dl_title: "Try Lucent",
+      dl_small: "Windows 10 and 11, 64-bit",
       license: "Free software under the", credits: "Inside:",
       version: "version", title: "Lucent — video player for Windows"
     }
