@@ -13,10 +13,9 @@ from PyQt6.QtCore import (
     QRectF,
     QSize,
     Qt,
-    QUrl,
     pyqtSignal,
 )
-from PyQt6.QtGui import QColor, QDesktopServices, QFont, QFontMetrics, QPainter, QPen
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PyQt6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
@@ -35,7 +34,7 @@ from core import autostart
 from core.folder_playlist import find_videos
 from core.media_formats import VIDEO_EXTENSIONS
 from core.version import APP_VERSION
-from core import logs
+from core import report
 from ui.glass import GlassPanel
 from ui.anim import SmoothAnimation
 from ui.glass_button import GlassLook, paint_glass, paint_glass_shadow
@@ -418,8 +417,15 @@ class SettingsDialog(QDialog):
         self._row(card, "Запускать вместе с Windows", startup,
                   "Lucent откроется при входе в систему")
 
-        self._row(card, "Журнал ошибок", self._pill("Открыть папку", self._open_logs),
-                  "Если что-то сломалось — пришлите эту папку")
+        buttons = QWidget()
+        buttons_layout = QHBoxLayout(buttons)
+        buttons_layout.setContentsMargins(0, 0, 0, 0)
+        buttons_layout.setSpacing(8)
+        buttons_layout.addWidget(self._pill("Открыть папку", report.open_log_folder))
+        buttons_layout.addWidget(self._pill("Сообщить о проблеме", lambda: report.report_problem()))
+        self._row(card, "Журнал ошибок", buttons)
+        self._row(card, "Отправлять отчёты о падениях", self._toggle("send_reports"),
+                  "Только текст ошибки и версия программы")
 
         card = self._section(layout, "Обновления")
         if self.updates is not None:
@@ -505,11 +511,6 @@ class SettingsDialog(QDialog):
             autostart.set_enabled(enabled)
         except OSError as e:
             QMessageBox.warning(self, "Lucent", tr("Не удалось изменить автозапуск:\n{}").format(e))
-
-    def _open_logs(self):
-        folder = logs.log_dir()
-        folder.mkdir(parents=True, exist_ok=True)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
     def _check_updates(self):
         self.check_button.setEnabled(False)

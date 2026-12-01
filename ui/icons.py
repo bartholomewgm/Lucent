@@ -258,8 +258,35 @@ def draw_icon(p: QPainter, name: str, rect: QRectF, color: QColor, stroke: float
     p.restore()
 
 
+# Play ↔ пауза: треугольник — это две половинки, они перетекают в две полоски
+_PLAY_HALVES = (((7.5, 4.8), (13.5, 8.4), (13.5, 15.6), (7.5, 19.2)),
+                ((13.5, 8.4), (19.5, 12.0), (19.5, 12.0), (13.5, 15.6)))
+_PAUSE_HALVES = (((6.0, 4.0), (10.4, 4.0), (10.4, 20.0), (6.0, 20.0)),
+                 ((13.6, 4.0), (18.0, 4.0), (18.0, 20.0), (13.6, 20.0)))
+
+
+def draw_play_pause(p: QPainter, rect: QRectF, color: QColor, t: float):
+    """Промежуточный значок: t = 0 — Play, t = 1 — пауза"""
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.translate(rect.topLeft())
+    p.scale(rect.width() / 24, rect.height() / 24)
+    pen = QPen(color, 1.8)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(color)
+    for play, pause in zip(_PLAY_HALVES, _PAUSE_HALVES):
+        points = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for a, b in zip(play, pause)]
+        p.drawPath(_polygon(*points))
+    p.restore()
+
+
 class IconButton(QPushButton):
-    """Кнопка со значком. Фон и объём — как у обычной кнопки (стили, GlassLook)"""
+    """Кнопка со значком. Фон и объём — как у обычной кнопки (стили, GlassLook).
+    Нажатая — значок чуть меньше: кнопка «проминается»"""
+
+    MORPH_MS = 220
+    PRESSED_SCALE = 0.88
 
     def __init__(self, icon: str, icon_size: int = 16, palette=None,
                  color: str = "text", hover_color=None, stroke: float = 1.8):
@@ -270,9 +297,28 @@ class IconButton(QPushButton):
         self._color = color          # ключ цвета палитры
         self._hover_color = hover_color  # ключ палитры или QColor
         self._stroke = stroke
+        self._morph = None           # (откуда, куда) — идёт перетекание Play ↔ пауза
+        self._morph_t = 0.0
+        self._morph_anim = None
 
     def set_icon(self, icon: str):
+        if icon == self.icon_name:
+            return
+        if {icon, self.icon_name} == {Icons.PLAY, Icons.PAUSE} and self.isVisible():
+            from ui.anim import SmoothAnimation
+            if self._morph_anim is None:
+                self._morph_anim = SmoothAnimation(self.MORPH_MS, self)
+                self._morph_anim.step.connect(self._on_morph)
+            self._morph = (self.icon_name, icon)
+            self._morph_t = 0.0
+            self._morph_anim.start()
         self.icon_name = icon
+        self.update()
+
+    def _on_morph(self, t: float):
+        self._morph_t = t
+        if t >= 1.0:
+            self._morph = None
         self.update()
 
     def _current_color(self) -> QColor:
@@ -282,7 +328,12 @@ class IconButton(QPushButton):
 
     def paintEvent(self, event):
         super().paintEvent(event)
-        size = self.icon_size_px
+        size = self.icon_size_px * (self.PRESSED_SCALE if self.isDown() else 1.0)
         rect = QRectF((self.width() - size) / 2, (self.height() - size) / 2, size, size)
         p = QPainter(self)
-        draw_icon(p, self.icon_name, rect, self._current_color(), self._stroke)
+        if self._morph:
+            start, _end = self._morph
+            t = self._morph_t if start == Icons.PLAY else 1.0 - self._morph_t
+            draw_play_pause(p, rect, self._current_color(), t)
+        else:
+            draw_icon(p, self.icon_name, rect, self._current_color(), self._stroke)

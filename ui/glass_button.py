@@ -77,6 +77,11 @@ class GlassLook(QObject):
             p.setOpacity(0.55)
         rect = QRectF(b.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         radius = rect.height() / 2 if self.radius is None else self.radius
+        if b.isDown() and self.kind != "segment":
+            # Нажатая кнопка чуть «проминается» — как физическая
+            p.translate(rect.center())
+            p.scale(0.95, 0.95)
+            p.translate(-rect.center())
         if self.kind == "flat":
             pal = self.palette or T
             if b.isDown():

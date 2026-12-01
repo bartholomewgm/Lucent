@@ -25,7 +25,7 @@ from ui.video_frame import ASPECT_MODES
 from ui.glass import GlassPanel, make_glass_menu
 from ui.glass_button import GlassLook
 from ui.icons import IconButton, Icons, draw_icon
-from ui.styles import T
+from ui.styles import T, tabular_digits
 
 
 def _round_btn(btn: QPushButton, size: int) -> QPushButton:
@@ -328,6 +328,10 @@ class SkipButton(QPushButton):
         color = (self._palette or T).color("text")
         p.setPen(color)
         rect = QRectF(self.rect())
+        if self.isDown():  # нажатая — «проминается»: стрелка и число чуть меньше
+            p.translate(rect.center())
+            p.scale(0.9, 0.9)
+            p.translate(-rect.center())
 
         # Стрелка: для «назад» отражаем по горизонтали
         p.save()
@@ -486,6 +490,7 @@ class ControlsWidget(GlassPanel):
 
         # ----- 4. ПРАВАЯ ЧАСТЬ: время, скорость, громкость -----
         self.time_label = QLabel("0:00 / 0:00")
+        tabular_digits(self.time_label)
         self.time_label.setObjectName("time_label")
         self.time_label.setMinimumWidth(108)
         self.time_label.setAlignment(Qt.AlignmentFlag.AlignCenter)

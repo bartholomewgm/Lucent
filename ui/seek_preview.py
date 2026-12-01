@@ -10,7 +10,7 @@ from PyQt6.QtMultimedia import QMediaPlayer, QVideoFrame, QVideoSink
 from PyQt6.QtWidgets import QWidget
 
 from ui.controls import format_time
-from ui.styles import FONT_NAME
+from ui.styles import FONT_NAME, tabular_digits
 
 
 class _FrameReceiver(QObject):
@@ -141,7 +141,7 @@ class SeekPreview(QWidget):
             text_rect = QRectF(0, picture.bottom(), self.width(), self.TIME_HEIGHT + self.PAD)
         else:
             text_rect = QRectF(self.rect())
-        font = QFont(FONT_NAME)
+        font = tabular_digits(QFont(FONT_NAME))
         font.setPixelSize(13)
         font.setWeight(QFont.Weight.DemiBold)
         p.setFont(font)

@@ -16,6 +16,10 @@ from datetime import datetime
 
 log = logging.getLogger("lucent")
 _crash_file = None
+previous_crash = ""  # текст faulthandler, если прошлый запуск упал (см. setup)
+
+_START = "--- запуск"
+_EXIT = "--- выход"
 
 # Шум Qt, который не говорит об ошибке
 _QT_NOISE = ("Using Qt multimedia with FFmpeg", "propagateSizeHints", "QFont::", "Populating font family")
@@ -45,9 +49,10 @@ def setup():
         crash = folder / "crash.log"
         if crash.exists() and crash.stat().st_size > 256 * 1024:
             crash.replace(folder / "crash.old.log")
+        _find_previous_crash(crash)
         _crash_file = open(crash, "a", encoding="utf-8")
         # Строка-метка: к какому запуску относится падение ниже
-        _crash_file.write(f"--- запуск {datetime.now():%Y-%m-%d %H:%M:%S}\n")
+        _crash_file.write(f"{_START} {datetime.now():%Y-%m-%d %H:%M:%S}\n")
         _crash_file.flush()
         faulthandler.enable(file=_crash_file, all_threads=True)
     except OSError:
@@ -59,6 +64,27 @@ def setup():
     log.info("Lucent %s | Windows %s | Python %s | Qt %s", APP_VERSION, platform.version(),
              platform.python_version(), QT_VERSION_STR)
     qInstallMessageHandler(_qt_message)
+
+
+def _find_previous_crash(crash):
+    """Прошлый запуск упал: после его метки есть след faulthandler, а метки выхода нет.
+    Без метки выхода не считаем — Windows иногда пишет туда и пойманные исключения"""
+    global previous_crash
+    try:
+        text = crash.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    last = text[text.rfind(_START):] if _START in text else text
+    if _EXIT not in last and ("fatal exception" in last.lower() or "fatal python error" in last.lower()):
+        previous_crash = last
+
+
+def mark_exit():
+    """Программа закрылась сама — следующий запуск не примет её за упавшую"""
+    if _crash_file is not None:
+        faulthandler.disable()
+        _crash_file.write(f"{_EXIT}\n")
+        _crash_file.flush()
 
 
 def _qt_message(mode, context, message):

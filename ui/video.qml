@@ -293,6 +293,68 @@ Item {
         }
     }
 
+    // ----- Загрузка: вращающаяся дуга, только если ждать дольше трети секунды -----
+
+    property bool loading: false
+    onLoadingChanged: {
+        if (loading) {
+            spinnerDelay.restart()
+        } else {
+            spinnerDelay.stop()
+            spinner.opacity = 0
+        }
+    }
+
+    Timer {
+        id: spinnerDelay
+        interval: 350          // быстрое открытие — без мелькания
+        onTriggered: spinner.opacity = 1
+    }
+
+    Item {
+        id: spinner
+        width: 46
+        height: 46
+        x: root.cardArea.x + (root.cardArea.width - width) / 2
+        y: root.cardArea.y + (root.cardArea.height - height) / 2
+        opacity: 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+
+        Rectangle {  // мягкая тёмная подложка: дугу видно на любом кадре
+            anchors.centerIn: parent
+            width: 64
+            height: 64
+            radius: 32
+            color: "#66000000"
+        }
+        Canvas {
+            id: arc
+            anchors.fill: parent
+            onPaint: {
+                var ctx = getContext("2d")
+                ctx.reset()
+                ctx.lineWidth = 4
+                ctx.lineCap = "round"
+                ctx.strokeStyle = "#33ffffff"
+                ctx.beginPath()
+                ctx.arc(width / 2, height / 2, width / 2 - 3, 0, 2 * Math.PI)
+                ctx.stroke()
+                ctx.strokeStyle = "white"
+                ctx.beginPath()
+                ctx.arc(width / 2, height / 2, width / 2 - 3, 0, Math.PI * 0.6)
+                ctx.stroke()
+            }
+            RotationAnimator on rotation {
+                from: 0
+                to: 360
+                duration: 900
+                loops: Animation.Infinite
+                running: spinner.visible
+            }
+        }
+    }
+
     // ----- Короткие сообщения: «Субтитры: English», «Задержка: +50 мс» -----
 
     property string osdText: ""

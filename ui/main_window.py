@@ -170,6 +170,7 @@ class MainWindow(QMainWindow):
         self.video_container.next_cancelled.connect(self._cancel_next_episode)
         self.video_container.skip_requested.connect(self._skip_intro)
         self._chapters = []         # главы текущего видео (core/chapters.py)
+        self._awaiting_start = False  # открыли видео, а оно ещё не пошло — индикатор загрузки
         self._next_dismissed = False
         self._credits_offered = False
 
@@ -280,6 +281,7 @@ class MainWindow(QMainWindow):
         # Продолжение с места остановки — только когда файл загружен
         self.player.media_ready.connect(self._apply_pending_position)
         self.player.media_ready.connect(self._load_chapters)
+        self.player.player.mediaStatusChanged.connect(self._update_loading)
 
         # Субтитры: текст показывают оба окна видео (главное и мини-плеер)
         self.controls.subtitle_button.clicked.connect(
@@ -984,7 +986,12 @@ class MainWindow(QMainWindow):
         self.subtitles.load_video(file_path, subtitle)
         if speed > 0:
             self._set_speed(speed)
+        self._awaiting_start = True  # до первого сдвига позиции — «загружается»
+        for frame in self._video_frames():
+            frame.set_loading(True)
         self.player.load_video(file_path)
+        if self.player.is_ready():
+            self._update_loading()  # тот же файл ещё раз: Qt не шлёт статусов — он уже загружен
         self.seek_preview.set_source(None if is_url(file_path) else file_path)
         self._drop_deleted_folder_items()
 
@@ -1090,6 +1097,19 @@ class MainWindow(QMainWindow):
             frame.hide_next_episode()
 
     # --- Главы: «Пропустить вступление», титры ---
+
+    def _update_loading(self, status=None):
+        """Индикатор загрузки: файл открывается, поток застрял или видео ещё не пошло.
+        «Буферизация» сама по себе не признак: у потоков из сети Qt держит её всё время"""
+        S = QMediaPlayer.MediaStatus
+        status = self.player.player.mediaStatus() if status is None else status
+        if status in (S.InvalidMedia, S.NoMedia, S.EndOfMedia, S.LoadedMedia, S.BufferedMedia):
+            if status != S.LoadedMedia:
+                self._awaiting_start = False
+        waiting = self._awaiting_start and status not in (S.InvalidMedia, S.NoMedia, S.EndOfMedia)
+        loading = bool(self.current_file_path) and (status in (S.LoadingMedia, S.StalledMedia) or waiting)
+        for frame in self._video_frames():
+            frame.set_loading(loading)
 
     def _load_chapters(self):
         """Новый файл загружен — прочитать его главы (Qt этого не умеет)"""
@@ -1206,6 +1226,9 @@ class MainWindow(QMainWindow):
             pass
 
     def update_position(self, position: int):
+        if self._awaiting_start and position > 0 and self.player.is_playing():
+            self._awaiting_start = False  # видео пошло
+            self._update_loading()
         self._check_chapters(position)
         slider = self.controls.position_slider
         slider.sync(position)

@@ -109,6 +109,17 @@ FONT_FAMILY = f"'{FONT_NAME}', 'Segoe UI', sans-serif"
 _FONTS_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)) / "resources" / "fonts"
 
 
+def tabular_digits(target):
+    """Цифры одинаковой ширины (tnum у Inter): идущее время не дёргается, когда меняются цифры.
+    target — виджет или QFont; свойство переживает font-size из стилей"""
+    from PyQt6.QtGui import QFont
+    font = target if isinstance(target, QFont) else target.font()
+    font.setFeature(QFont.Tag("tnum"), 1)
+    if not isinstance(target, QFont):
+        target.setFont(font)
+    return font
+
+
 def load_fonts():
     """Подключить встроенный шрифт и сделать его шрифтом приложения (для QPainter и QFont())"""
     if FONT_NAME not in QFontDatabase.families():

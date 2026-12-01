@@ -130,11 +130,14 @@ slider.hover_left.emit()
 R.check("Мышь ушла — превью скрыто", not w.seek_preview.isVisible())
 
 R.section("Видео по ссылке")
-url = f"{BASE}/plain.mp4"
+url = f"{BASE}/stream.mp4"
 w.load_video(url)
-R.check("Ссылка открылась и играет", wait_for(lambda: pl.is_playing() and pl.duration() > 0, 8000), f"dur={pl.duration()}")
+R.check("Пока ссылка открывается — индикатор загрузки", vc.rootObject().property("loading"))
+R.check("Ссылка открылась и видео идёт (позиция движется, не только «играет»)",
+        wait_for(lambda: qp.position() > 1500, 10000), f"pos={qp.position()} {qp.errorString()}")
+R.check("Видео пошло — индикатор погас", wait_for(lambda: not vc.rootObject().property("loading"), 2000))
 R.check("Название — из адреса, вместо размера — сайт",
-        w.controls.title_label.text() == "plain" and "127.0.0.1" in w.controls.subtitle_label.text(),
+        w.controls.title_label.text() == "stream" and "127.0.0.1" in w.controls.subtitle_label.text(),
         f"{w.controls.title_label.text()} | {w.controls.subtitle_label.text()}")
 R.check("Ссылка в очереди как есть", url in w.playlist.video_files)
 slider.hovered.emit(10000, slider.mapToGlobal(QPoint(10, 0)).x())

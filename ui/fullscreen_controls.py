@@ -25,7 +25,7 @@ from ui.controls import (
 )
 from ui.glass import GlassPanel
 from ui.icons import Icons
-from ui.styles import OVERLAY
+from ui.styles import OVERLAY, tabular_digits
 
 
 class FullscreenControls(GlassPanel):
@@ -63,6 +63,8 @@ class FullscreenControls(GlassPanel):
         # ----- Время над прогрессом, по краям -----
         self.current_label = QLabel("0:00")
         self.total_label = QLabel("0:00")
+        for label in (self.current_label, self.total_label):
+            tabular_digits(label)
         for label in (self.current_label, self.total_label):
             label.setObjectName("time_label")
 

@@ -124,6 +124,11 @@ class VideoFrame(QQuickWidget):
     def hide_next_episode(self):
         self.rootObject().setProperty("nextTitle", "")
 
+    def set_loading(self, loading: bool):
+        """Индикатор загрузки: видно, что файл открывается или поток подгружается"""
+        if self.rootObject().property("loading") != loading:
+            self.rootObject().setProperty("loading", loading)
+
     def set_skip_intro(self, text: str):
         """Кнопка «Пропустить вступление»; пустой текст — убрать"""
         if self.rootObject().property("skipText") != text:

@@ -16,7 +16,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox
 from ui.main_window import MainWindow
 from core.i18n import tr
 from core.single_instance import InstanceServer, is_first_instance, send_to_running
-from core import logs
+from core import logs, report
 
 APP_NAME = "Lucent"
 # В собранном приложении файлы лежат в папке распаковки PyInstaller
@@ -29,8 +29,18 @@ def exception_hook(exc_type, exc_value, exc_tb):
     error_msg = ''.join(traceback.format_exception(exc_type, exc_value, exc_tb))
     print(error_msg)
     logs.log_exception(exc_type, exc_value, exc_tb)
-    QMessageBox.critical(None, tr("Критическая ошибка"), tr("Программа упала:\n{}").format(error_msg)
-                         + "\n\n" + tr("Подробности — в журнале: {}").format(logs.log_dir()))
+    box = QMessageBox(QMessageBox.Icon.Critical, tr("Критическая ошибка"),
+                      tr("Программа упала:\n{}").format(error_msg)
+                      + "\n\n" + tr("Подробности — в журнале: {}").format(logs.log_dir()))
+    send_button = box.addButton(tr("Отправить и закрыть"), QMessageBox.ButtonRole.AcceptRole)
+    box.addButton(tr("Закрыть"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(send_button)
+    box.exec()
+    if box.clickedButton() is send_button:
+        if report.can_send():
+            report.send_exception(exc_type, exc_value, exc_tb)
+        else:  # отчёты не настроены — хотя бы заявка на GitHub
+            report.report_problem(error_msg)
 
 
 def main():
@@ -62,7 +72,13 @@ def main():
     server.files_received.connect(window.open_external)
     window.open_files(files)
 
-    sys.exit(app.exec())
+    # Прошлый запуск упал так, что окно с ошибкой показать было нельзя, — отчёт сам
+    if logs.previous_crash and window.settings.get("send_reports"):
+        report.send_crash(logs.previous_crash)
+
+    code = app.exec()
+    logs.mark_exit()
+    sys.exit(code)
 
 
 if __name__ == "__main__":

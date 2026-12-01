@@ -83,7 +83,7 @@ title=Ending
 def ensure_media() -> Path:
     """Создать недостающие тестовые файлы (уже созданные не трогаем); вернуть папку с ними"""
     MEDIA.mkdir(exist_ok=True)
-    wanted = ("plain.mp4", "embedded.mkv", "multiaudio.mkv", "chapters.mkv", "chapters.mp4")
+    wanted = ("plain.mp4", "embedded.mkv", "multiaudio.mkv", "chapters.mkv", "chapters.mp4", "stream.mp4")
     if all((MEDIA / name).exists() for name in wanted):
         return MEDIA
     ffmpeg = find_ffmpeg()
@@ -109,6 +109,9 @@ def ensure_media() -> Path:
         "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=rus",
         "-metadata:s:a:1", "title=Дубляж")
     # Главы: «Ранее» 0–3 с, «Заставка» 3–12 с, серия, «Титры» с 34 с
+    # Для ссылок: оглавление (moov) в начале, как у видео для интернета. Простой тестовый
+    # HTTP-сервер не отдаёт файл кусками, и до moov в конце ffmpeg не дотянется
+    run("stream.mp4", "-i", "plain.mp4", "-c", "copy", "-movflags", "+faststart")
     for name in ("chapters.mkv", "chapters.mp4"):
         run(name, "-i", "plain.mp4", "-i", "chapters.txt", "-map_metadata", "1", "-map_chapters", "1", "-c", "copy")
     return MEDIA
