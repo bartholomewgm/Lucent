@@ -164,6 +164,17 @@
   footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space-between; }
   footer a { color: var(--sub); }
 
+  /* Снег: поверх страницы, клики насквозь; шапка и демо — над ним */
+  canvas.snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+  .demo-wrap { z-index: 6; }
+  .snow-toggle {
+    width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass);
+    color: var(--faint); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    transition: color .2s ease, background .2s ease;
+  }
+  .snow-toggle:hover { background: var(--glass-strong); color: var(--text); }
+  .snow-toggle[aria-pressed="true"] { color: #bfe3ff; background: rgba(150, 200, 255, .16); border-color: rgba(170, 210, 255, .35); }
+
   @media (max-width: 900px) {
     .grid { grid-template-columns: repeat(2, 1fr); }
     .split { grid-template-columns: 1fr; }
@@ -190,6 +201,9 @@
       <a href="#download" data-i18n="nav_download">Скачать</a>
     </nav>
     <div class="spacer"></div>
+    <button class="snow-toggle" id="snow-toggle" aria-pressed="false" data-i18n-title="snow" title="Снег" aria-label="Снег">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M4.2 6.5l15.6 9M4.2 17.5l15.6-9M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M3 9.8l3.4.9-.9 3.4M21 14.2l-3.4-.9.9-3.4M3 14.2l3.4-.9-.9-3.4M21 9.8l-3.4.9.9 3.4"/></svg>
+    </button>
     <div class="langs" role="group" aria-label="Language">
       <button data-lang="ru" aria-pressed="true">RU</button>
       <button data-lang="uk" aria-pressed="false">UK</button>
@@ -378,7 +392,7 @@
 <script>
   const T = {
     uk: {
-      nav_download: "Завантажити",
+      nav_download: "Завантажити", snow: "Сніг",
       hero_title: "Кіно в&nbsp;<em>скляній</em> рамці",
       hero_lead: "Lucent — безкоштовний відеоплеєр для Windows у стилі Liquid Glass. Фон підлаштовується під кольори відео, серіали продовжуються самі, а зображення можна зробити чіткішим.",
       download_btn: "Завантажити для Windows", source_btn: "Вихідний код",
@@ -407,7 +421,7 @@
       title: "Lucent — відеоплеєр для Windows"
     },
     en: {
-      nav_download: "Download",
+      nav_download: "Download", snow: "Snow",
       hero_title: "Movies in a&nbsp;<em>glass</em> frame",
       hero_lead: "Lucent is a free video player for Windows in the Liquid Glass style. The background follows the colours of the video, series continue on their own, and the picture can be made sharper.",
       download_btn: "Download for Windows", source_btn: "Source code",
@@ -441,6 +455,7 @@
   document.querySelectorAll("[data-i18n]").forEach(el => T.ru[el.dataset.i18n] = el.textContent);
   document.querySelectorAll("[data-i18n-html]").forEach(el => T.ru[el.dataset.i18nHtml] = el.innerHTML);
   document.querySelectorAll("[data-i18n-alt]").forEach(el => T.ru[el.dataset.i18nAlt] = el.alt);
+  document.querySelectorAll("[data-i18n-title]").forEach(el => T.ru[el.dataset.i18nTitle] = el.title);
   T.ru.title = document.title;
 
   function setLang(lang) {
@@ -449,6 +464,7 @@
     document.querySelectorAll("[data-i18n]").forEach(el => { if (t[el.dataset.i18n]) el.textContent = t[el.dataset.i18n]; });
     document.querySelectorAll("[data-i18n-html]").forEach(el => { if (t[el.dataset.i18nHtml]) el.innerHTML = t[el.dataset.i18nHtml]; });
     document.querySelectorAll("[data-i18n-alt]").forEach(el => { if (t[el.dataset.i18nAlt]) el.alt = t[el.dataset.i18nAlt]; });
+    document.querySelectorAll("[data-i18n-title]").forEach(el => { if (t[el.dataset.i18nTitle]) { el.title = t[el.dataset.i18nTitle]; el.setAttribute("aria-label", el.title); } });
     document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
     document.title = t.title;
     if (window.lucentDemo) window.lucentDemo.setLang(lang);
@@ -465,5 +481,6 @@
 
 </script>
 <script src="assets/demo.js?v=5"></script>
+<script src="assets/snow.js?v=3"></script>
 </body>
 </html>
