@@ -142,6 +142,10 @@ class MainWindow(QMainWindow):
         self._idle_clock = QElapsedTimer()
         self._last_cursor_pos = None
         self._cursor_hidden = False
+        # Полноэкранный режим видео — свой признак, не isFullScreen(): развёрнутое окно без
+        # рамки во весь экран (панель задач скрыта) Qt сам помечает как «полный экран»
+        self.video_fullscreen = False
+        self._was_maximized = False
 
         self.autosave_timer = QTimer(self)
         self.autosave_timer.timeout.connect(self._autosave_position)
@@ -588,17 +592,21 @@ class MainWindow(QMainWindow):
 
     def toggle_fullscreen(self):
         self.seek_preview.hide_preview()  # полоса, над которой оно висело, сейчас пропадёт
-        if self.isFullScreen():
+        if self.video_fullscreen:
+            self.video_fullscreen = False
             self._idle_timer.stop()
             self.fs_controls.hide_now()
             self._show_cursor()
             set_window_border(self, True)
-            self.showNormal()
+            # Было развёрнуто — снова развёрнуто, а не маленькое окно
+            self.showMaximized() if self._was_maximized else self.showNormal()
             restore_native_frame(self)  # Qt при выходе из полного экрана сбрасывает стиль рамки
             self._set_glass_layout(True)
             self.drawer.setVisible(True)
             self.controls.setVisible(True)
         else:
+            self._was_maximized = self.isMaximized()
+            self.video_fullscreen = True
             self.showFullScreen()
             set_window_border(self, False)
             self._set_glass_layout(False)
@@ -610,7 +618,7 @@ class MainWindow(QMainWindow):
             self._idle_timer.start()
 
     def exit_fullscreen(self):
-        if self.isFullScreen():
+        if self.video_fullscreen:
             self.toggle_fullscreen()
 
     # --- Мини-плеер ---
@@ -802,9 +810,9 @@ class MainWindow(QMainWindow):
         menu.addAction(tr("Открыть ссылку… (Ctrl+U)")).triggered.connect(self.open_url)
         if self.current_file_path:
             menu.addSeparator()
-            menu.addAction(tr("Выйти из полного экрана (Esc)") if self.isFullScreen()
+            menu.addAction(tr("Выйти из полного экрана (Esc)") if self.video_fullscreen
                            else tr("Полный экран (F)")).triggered.connect(self.toggle_fullscreen)
-            if not self.isFullScreen():
+            if not self.video_fullscreen:
                 menu.addAction(tr("Мини-плеер (Ctrl+M)")).triggered.connect(self.enter_mini)
             menu.addAction(tr("Свойства (Ctrl+I)")).triggered.connect(self.open_properties)
             if self.settings.get("anime4k_mode") != "off":
@@ -952,7 +960,7 @@ class MainWindow(QMainWindow):
         if event.type() == event.Type.WindowStateChange:
             self.title_bar.update_state()
             # Контур окна — только у обычного окна, как у системных
-            self.root.outline = not (self.isMaximized() or self.isFullScreen())
+            self.root.outline = not (self.isMaximized() or self.video_fullscreen)
             self.root.update()
             # Главное окно открыли с панели задач — мини-плеер больше не нужен
             if self._mini_active and not self.isMinimized():
@@ -961,7 +969,7 @@ class MainWindow(QMainWindow):
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_F11, Qt.Key.Key_F):
             self.toggle_fullscreen()
-        elif event.key() == Qt.Key.Key_Escape and self.isFullScreen():
+        elif event.key() == Qt.Key.Key_Escape and self.video_fullscreen:
             self.toggle_fullscreen()
         else:
             super().keyPressEvent(event)

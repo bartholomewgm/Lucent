@@ -70,6 +70,13 @@ def _frame_thickness(hwnd) -> int:
             + user32.GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi))
 
 
+def _video_fullscreen(window) -> bool:
+    """Полный экран видео. Не isFullScreen(): развёрнутое окно без рамки во весь экран
+    (панель задач скрыта) Qt тоже помечает как «полный экран» — тогда пропадали
+    перетаскивание и края, а поля развёрнутого окна уходили за экран"""
+    return getattr(window, "video_fullscreen", window.isFullScreen())
+
+
 def handle_native_event(window, title_bar, message):
     """Вызывается из nativeEvent окна. Возвращает (обработано, результат) или None."""
     msg = wintypes.MSG.from_address(int(message))
@@ -80,7 +87,7 @@ def handle_native_event(window, title_bar, message):
         # Состояние берём у самой Windows (IsZoomed): когда окно восстанавливают
         # двойным кликом, Snap или с панели задач, Qt ещё считает его развёрнутым,
         # и без этого у обычного окна оставался отступ — белая полоса сверху.
-        if ctypes.windll.user32.IsZoomed(msg.hWnd) and not window.isFullScreen():
+        if ctypes.windll.user32.IsZoomed(msg.hWnd) and not _video_fullscreen(window):
             params = NCCALCSIZE_PARAMS.from_address(msg.lParam)
             inset = _frame_thickness(msg.hWnd)
             rect = params.rgrc[0]
@@ -91,7 +98,7 @@ def handle_native_event(window, title_bar, message):
         return True, 0
 
     if msg.message == WM_NCHITTEST:
-        if window.isFullScreen():
+        if _video_fullscreen(window):
             return True, HTCLIENT
         dpr = window.devicePixelRatio()
         x = ctypes.c_short(msg.lParam & 0xFFFF).value / dpr

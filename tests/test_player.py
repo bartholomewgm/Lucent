@@ -122,8 +122,18 @@ R.check("Полный экран", w.isFullScreen() and not w.controls.isVisible
 QTest.keyClick(w, Qt.Key.Key_Escape); wait(1000)
 R.check("Esc — обратно, размер тот же", not w.isFullScreen() and w.geometry() == g0 and not w.fs_controls.isVisible())
 QTest.keyClick(w, Qt.Key.Key_F); wait(1000)
-R.check("F — полный экран (один раз)", w.isFullScreen())
+R.check("F — полный экран (один раз)", w.isFullScreen() and w.video_fullscreen)
 QTest.keyClick(w, Qt.Key.Key_F); wait(1000)
+# Развёрнутое окно — не полный экран, даже если оно во весь экран (панель задач скрыта:
+# тогда Qt сам ставит окну без рамки флаг WindowFullScreen)
+w.title_bar._toggle_maximized(); wait(800)
+R.check("Развёрнутое окно — не полный экран видео", w.isMaximized() and not w.video_fullscreen
+        and w.controls.isVisible() and w.drawer.isVisible() and not w.fs_controls.isVisible(), str(w.windowState()))
+w.toggle_fullscreen(); wait(1000)
+R.check("Из развёрнутого — в полный экран", w.video_fullscreen and not w.controls.isVisible())
+QTest.keyClick(w, Qt.Key.Key_Escape); wait(1000)
+R.check("Esc — снова развёрнутое окно", w.isMaximized() and not w.video_fullscreen and w.controls.isVisible())
+w.title_bar._toggle_maximized(); wait(800)
 
 R.section("Мини-плеер")
 w.showMaximized(); wait(600)
