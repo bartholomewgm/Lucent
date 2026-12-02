@@ -126,14 +126,34 @@ R.check("F — полный экран (один раз)", w.isFullScreen() and 
 QTest.keyClick(w, Qt.Key.Key_F); wait(1000)
 # Развёрнутое окно — не полный экран, даже если оно во весь экран (панель задач скрыта:
 # тогда Qt сам ставит окну без рамки флаг WindowFullScreen)
+normal = w.geometry()
 w.title_bar._toggle_maximized(); wait(800)
+maximized = w.frameGeometry()
 R.check("Развёрнутое окно — не полный экран видео", w.isMaximized() and not w.video_fullscreen
         and w.controls.isVisible() and w.drawer.isVisible() and not w.fs_controls.isVisible(), str(w.windowState()))
 w.toggle_fullscreen(); wait(1000)
 R.check("Из развёрнутого — в полный экран", w.video_fullscreen and not w.controls.isVisible())
+# Выход из полного экрана: окно не должно на мгновение становиться маленьким
+sizes = []
+from PyQt6.QtCore import QEvent, QObject  # noqa: E402
+
+
+class _SizeLog(QObject):
+    def eventFilter(self, obj, event):
+        if obj is w and event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
+            sizes.append(w.frameGeometry())
+        return False
+
+
+size_log = _SizeLog()
+w.installEventFilter(size_log)
 QTest.keyClick(w, Qt.Key.Key_Escape); wait(1000)
+w.removeEventFilter(size_log)
 R.check("Esc — снова развёрнутое окно", w.isMaximized() and not w.video_fullscreen and w.controls.isVisible())
+R.check("…без промежуточного маленького окна", all(g.width() >= maximized.width() for g in sizes),
+        [(g.width(), g.height()) for g in sizes])
 w.title_bar._toggle_maximized(); wait(800)
+R.check("«Свернуть в окно» — прежние размер и место", w.geometry() == normal, (w.geometry(), normal))
 
 R.section("Мини-плеер")
 w.showMaximized(); wait(600)

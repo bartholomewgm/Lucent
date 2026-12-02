@@ -143,25 +143,50 @@ void main() {
   } catch (e) {
     gl = null;
   }
-  // Без WebGL показываем сам <video>
-  let picture = gl ? canvas : video;
-  (gl ? video : canvas).style.display = "none";
-  picture.classList.add("app-picture");
+  // Что показываем: сам <video> или холст WebGL. Холст — только пока включено улучшение:
+  // телефонные браузеры не всегда отдают кадры видео в WebGL (холст оставался чёрным),
+  // а без улучшения WebGL и не нужен.
+  let picture = video;
+  canvas.style.display = "none";
+  video.classList.add("app-picture");
+  let glChecked = false;   // проверили, что WebGL действительно рисует картинку
+  const enhanceOn = () => !!gl && (settings.sharpness > 0 || settings.deband);
+  function usePicture(el) {
+    if (picture === el) return;
+    picture.classList.remove("app-picture");
+    picture.style.display = "none";
+    picture = el;
+    el.style.display = "";
+    el.classList.add("app-picture");
+    layout();
+  }
+  function updatePictureMode() {
+    usePicture(enhanceOn() ? canvas : video);
+    if (picture === canvas) draw();
+  }
   function dropWebGL() {
-    // Кадры видео WebGL читать нельзя (страница открыта с диска, file://) — обычное видео
+    // WebGL не может читать кадры видео (страница с диска — file://, некоторые телефоны) — обычное видео
     gl = null;
-    canvas.style.display = "none";
-    canvas.classList.remove("app-picture");
-    picture = video;
-    video.style.display = "";
-    video.classList.add("app-picture");
     $("d-cas").disabled = true; $("d-deband").disabled = true;
     $("d-gl-note").hidden = false;
-    layout();
+    usePicture(video);
+  }
+  // Кадр в WebGL вышел чёрным, а в самом видео картинка есть — значит, браузер кадры не отдаёт
+  function glLooksBlack() {
+    const px = new Uint8Array(4);
+    gl.readPixels(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    if (px[0] + px[1] + px[2] > 6) return false;
+    try {
+      sctx.drawImage(video, 0, 0, 32, 18);
+      const d = sctx.getImageData(15, 8, 2, 2).data;
+      return d[0] + d[1] + d[2] > 30;
+    } catch (e) {
+      return false;
+    }
   }
 
   function draw() {
-    if (!gl || video.readyState < 2) return;
+    if (!gl || picture !== canvas || video.readyState < 2) return;
     try {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
     } catch (e) {
@@ -173,6 +198,10 @@ void main() {
     gl.uniform1f(uniforms.sharp, settings.sharpness > 0 ? settings.sharpness / 100 : -1);
     gl.uniform1f(uniforms.deband, settings.deband ? 1 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (!glChecked && video.currentTime > 0.2) {
+      glChecked = true;
+      if (glLooksBlack()) dropWebGL();
+    }
   }
   // Каждый новый кадр видео
   if ("requestVideoFrameCallback" in HTMLVideoElement.prototype) {
@@ -191,7 +220,7 @@ void main() {
     const w = Math.max(1, Math.round(vw * scale)), h = Math.max(1, Math.round(vh * scale));
     Object.assign(picture.style, { width: w + "px", height: h + "px",
       left: Math.round((r.width - w) / 2) + "px", top: Math.round((r.height - h) / 2) + "px" });
-    if (gl) {
+    if (gl && picture === canvas) {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -258,7 +287,9 @@ void main() {
     const item = queue[current];
     $("d-msg").classList.remove("show");
     unsupportedFile = "";
+    video.poster = item.cover || "";
     video.src = item.src;
+    glChecked = false;
     video.load();
     $("d-title").textContent = nameOf(item);
     $("d-meta").textContent = "";
@@ -493,7 +524,7 @@ void main() {
     fillSlider($("d-cas"));
     $("d-cas-out").textContent = settings.sharpness ? settings.sharpness + "%" : t("off");
     $("d-deband").checked = settings.deband;
-    sampleColors(); draw(); save();
+    updatePictureMode(); sampleColors(); save();
   }
   $("d-settings").addEventListener("click", (e) => { e.stopPropagation(); panel.classList.toggle("open"); });
   $("d-panel-close").addEventListener("click", () => panel.classList.remove("open"));

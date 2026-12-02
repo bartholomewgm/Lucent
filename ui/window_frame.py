@@ -70,6 +70,64 @@ def _frame_thickness(hwnd) -> int:
             + user32.GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi))
 
 
+class WINDOWPLACEMENT(ctypes.Structure):
+    _fields_ = [("length", wintypes.UINT), ("flags", wintypes.UINT), ("showCmd", wintypes.UINT),
+                ("ptMinPosition", wintypes.POINT), ("ptMaxPosition", wintypes.POINT),
+                ("rcNormalPosition", wintypes.RECT)]
+
+
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+
+def _placement(hwnd):
+    pl = WINDOWPLACEMENT()
+    pl.length = ctypes.sizeof(WINDOWPLACEMENT)
+    return pl if ctypes.windll.user32.GetWindowPlacement(hwnd, ctypes.byref(pl)) else None
+
+
+def normal_rect(window):
+    """«Обычный» прямоугольник окна у Windows (куда оно вернётся из развёрнутого); None — не Windows"""
+    if not IS_WINDOWS:
+        return None
+    pl = _placement(int(window.winId()))
+    if pl is None:
+        return None
+    r = pl.rcNormalPosition
+    return (r.left, r.top, r.right, r.bottom)
+
+
+def set_normal_rect(window, rect=None):
+    """Задать «обычный» прямоугольник окна, не трогая его текущее состояние.
+    rect=None — сделать его равным текущему (развёрнутому) положению окна.
+
+    Зачем: выходя из полного экрана, Qt сначала ставит окну тот обычный размер, что было
+    до полного экрана, и только потом разворачивает — окно на мгновение становилось
+    маленьким. Если перед полным экраном обычный размер = развёрнутый, мигать нечему;
+    после выхода настоящий обычный размер возвращаем."""
+    if not IS_WINDOWS:
+        return
+    hwnd = int(window.winId())
+    pl = _placement(hwnd)
+    if pl is None:
+        return
+    if rect is None:
+        # Координаты rcNormalPosition — относительно рабочей области монитора (без панели задач)
+        wr = wintypes.RECT()
+        ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(wr))
+        info = MONITORINFO()
+        info.cbSize = ctypes.sizeof(MONITORINFO)
+        monitor = ctypes.windll.user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+        ctypes.windll.user32.GetMonitorInfoW(monitor, ctypes.byref(info))
+        dx = info.rcWork.left - info.rcMonitor.left
+        dy = info.rcWork.top - info.rcMonitor.top
+        rect = (wr.left - dx, wr.top - dy, wr.right - dx, wr.bottom - dy)
+    pl.rcNormalPosition = wintypes.RECT(*rect)
+    pl.flags = 0
+    ctypes.windll.user32.SetWindowPlacement(hwnd, ctypes.byref(pl))
+
+
 def _video_fullscreen(window) -> bool:
     """Полный экран видео. Не isFullScreen(): развёрнутое окно без рамки во весь экран
     (панель задач скрыта) Qt тоже помечает как «полный экран» — тогда пропадали

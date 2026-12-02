@@ -24,7 +24,8 @@ from ui.glass import GlassBackground
 from ui.glass_button import GlassLook
 from ui.video_frame import VideoFrame, ASPECT_MODES
 from ui.mini_player import MiniPlayer
-from ui.window_frame import TitleBar, handle_native_event, restore_native_frame, IS_WINDOWS
+from ui.window_frame import (TitleBar, handle_native_event, restore_native_frame, IS_WINDOWS,
+                              normal_rect, set_normal_rect)
 from ui.settings_dialog import SettingsDialog
 from ui.properties_dialog import PropertiesDialog
 from ui.styles import T, app_style, load_fonts, set_theme, GLASS_GAP, GLASS_RADIUS
@@ -146,6 +147,7 @@ class MainWindow(QMainWindow):
         # рамки во весь экран (панель задач скрыта) Qt сам помечает как «полный экран»
         self.video_fullscreen = False
         self._was_maximized = False
+        self._normal_rect = None   # обычный размер окна до полного экрана из развёрнутого
 
         self.autosave_timer = QTimer(self)
         self.autosave_timer.timeout.connect(self._autosave_position)
@@ -601,11 +603,18 @@ class MainWindow(QMainWindow):
             # Было развёрнуто — снова развёрнуто, а не маленькое окно
             self.showMaximized() if self._was_maximized else self.showNormal()
             restore_native_frame(self)  # Qt при выходе из полного экрана сбрасывает стиль рамки
+            if self._was_maximized and self._normal_rect:
+                set_normal_rect(self, self._normal_rect)  # «Свернуть в окно» — прежние размер и место
             self._set_glass_layout(True)
             self.drawer.setVisible(True)
             self.controls.setVisible(True)
         else:
             self._was_maximized = self.isMaximized()
+            self._normal_rect = None
+            if self._was_maximized:
+                # Иначе на выходе Qt сначала покажет обычный размер, потом развернёт — мигание
+                self._normal_rect = normal_rect(self)
+                set_normal_rect(self)
             self.video_fullscreen = True
             self.showFullScreen()
             set_window_border(self, False)
