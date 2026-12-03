@@ -34,6 +34,9 @@ class VideoPlayer(QObject):
         self.player.setAudioOutput(self.audio)
 
         self.audio.setVolume(0.5)
+        self._volume = 0.5
+        # Озвучка отдельным файлом (core/external_audio.py): громкость — ей, звук видео — молчит
+        self._external_output = None
         self._phase = "idle"  # idle → waiting (setSource) → loading → ready
 
         # ========== ПОДКЛЮЧЕНИЕ СИГНАЛОВ ==========
@@ -112,7 +115,20 @@ class VideoPlayer(QObject):
     # ========== ГРОМКОСТЬ ==========
 
     def set_volume(self, value: int):
-        self.audio.setVolume(max(0.0, min(1.0, value / 100)))
+        self._volume = max(0.0, min(1.0, value / 100))
+        self._apply_volume()
+
+    def route_audio(self, output):
+        """Чей звук слышно: output — плеер внешней озвучки; None — звук самого видео"""
+        self._external_output = output
+        self._apply_volume()
+
+    def _apply_volume(self):
+        if self._external_output is not None:
+            self.audio.setVolume(0.0)
+            self._external_output.setVolume(self._volume)
+        else:
+            self.audio.setVolume(self._volume)
 
     # ========== СКОРОСТЬ ==========
 

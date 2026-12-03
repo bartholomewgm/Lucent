@@ -40,7 +40,8 @@ class HistoryManager:
         for name, definition in (("audio_track", "INTEGER DEFAULT -1"),
                                  ("subtitle", "TEXT DEFAULT ''"),
                                  ("speed", "REAL DEFAULT 1.0"),
-                                 ("duration", "INTEGER DEFAULT 0")):
+                                 ("duration", "INTEGER DEFAULT 0"),
+                                 ("audio_file", "TEXT DEFAULT ''")):  # озвучка отдельным файлом
             if name not in columns:
                 self.cursor.execute(f"ALTER TABLE history ADD COLUMN {name} {definition}")
         self.connection.commit()
@@ -74,6 +75,17 @@ class HistoryManager:
                             (media_key(file_path),))
         row = self.cursor.fetchone()
         return (row[0], row[1] or "", row[2]) if row else (-1, "", 0)
+
+    def save_audio_file(self, file_path, audio_file: str):
+        """Выбранная у видео озвучка отдельным файлом (пусто — встроенная дорожка)"""
+        self.cursor.execute("UPDATE history SET audio_file = ? WHERE file_path = ?",
+                            (audio_file, media_key(file_path)))
+        self.connection.commit()
+
+    def get_audio_file(self, file_path) -> str:
+        self.cursor.execute("SELECT audio_file FROM history WHERE file_path = ?", (media_key(file_path),))
+        row = self.cursor.fetchone()
+        return (row[0] or "") if row else ""
 
     def save_video(self, file_path, position):
         file_path = media_key(file_path)

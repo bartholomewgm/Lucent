@@ -17,10 +17,17 @@ R.section("Звуковые дорожки")
 w.load_video(str(plain)); wait(1200)
 seen = []
 QMenu.exec = lambda self, *args: seen.append([a.text() for a in self.actions()])
-R.check("Одна дорожка — в меню «⋯» пункта нет", audio.count() == 1)
+R.check("Одна дорожка", audio.count() == 1)
 w._show_more_menu(w.controls.more_button)
-R.check("Меню «⋯»: скорость, формат, субтитры", seen and seen[-1][:2] == ["Скорость", "Формат картинки"]
-        and "Звуковая дорожка" not in seen[-1], str(seen[-1:]))
+# «Звуковая дорожка» есть и при одной дорожке: в ней — «Загрузить озвучку…»
+R.check("Меню «⋯»: скорость, формат, звук, субтитры",
+        seen and seen[-1] == ["Скорость", "Формат картинки", "Звуковая дорожка", "Субтитры"], str(seen[-1:]))
+audio_menu = []
+from ui.glass import make_glass_menu  # noqa: E402
+m = make_glass_menu(w)
+w._fill_audio_menu(m)
+audio_menu = [a.text() for a in m.actions()]
+R.check("Одна дорожка — в подменю только «Загрузить озвучку…»", audio_menu == ["Загрузить озвучку…"], audio_menu)
 w.load_video(str(multi)); wait(1500)
 R.check("Две дорожки в списке", [label for _, label in audio.tracks()] == ["English", "Русский — Дубляж"], str(audio.tracks()))
 w._show_more_menu(w.controls.more_button)

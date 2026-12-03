@@ -40,6 +40,7 @@ from core.thumbnailer import Thumbnailer
 from core.subtitles import SUBTITLE_EXTENSIONS, is_subtitle
 from core.subtitle_tracks import SubtitleTracks
 from core.audio_tracks import AudioTracks
+from core.external_audio import AUDIO_EXTENSIONS, is_audio_file
 from core.series import find_next_episode, parse_episode, series_key
 from core.chapters import credits_start, intro_skip_target, read_chapters
 from core import logs
@@ -561,7 +562,8 @@ class MainWindow(QMainWindow):
         # Видео — всегда; файл субтитров — только к открытому видео.
         # Иначе курсор показывает «нельзя», а не «добавить»
         if (self._dropped_files(event, is_video)
-                or (self.current_file_path and self._dropped_files(event, is_subtitle))):
+                or (self.current_file_path and self._dropped_files(event, is_subtitle))
+                or (self.current_file_path and self._dropped_files(event, is_audio_file))):
             event.acceptProposedAction()
         else:
             event.ignore()
@@ -571,6 +573,8 @@ class MainWindow(QMainWindow):
         if self.current_file_path:
             for path in self._dropped_files(event, is_subtitle):
                 self._add_subtitle_file(path)
+            for path in self._dropped_files(event, is_audio_file):
+                self._add_audio_file(path)
 
     # --- Громкость ---
 
@@ -782,8 +786,8 @@ class MainWindow(QMainWindow):
             action.setChecked(value == mode)
             action.triggered.connect(lambda _=False, v=value: self.settings.set("aspect_mode", v))
         if self.current_file_path:
-            if self.audio.count() > 1:
-                self._fill_audio_menu(self._submenu(menu, tr("Звуковая дорожка")))
+            # Всегда: даже с одной дорожкой можно открыть озвучку файлом
+            self._fill_audio_menu(self._submenu(menu, tr("Звуковая дорожка")))
             self._fill_subtitle_menu(self._submenu(menu, tr("Субтитры")))
         self._popup_above(menu, button)
 
@@ -793,11 +797,31 @@ class MainWindow(QMainWindow):
         self._popup_above(menu, button)
 
     def _fill_audio_menu(self, menu):
-        for index, label in self.audio.tracks():
-            action = menu.addAction(label)
-            action.setCheckable(True)
-            action.setChecked(index == self.audio.active)
-            action.triggered.connect(lambda _=False, i=index: self.audio.select(i))
+        tracks = self.audio.tracks()
+        if len(tracks) > 1:
+            for index, label in tracks:
+                action = menu.addAction(label)
+                action.setCheckable(True)
+                action.setChecked(index == self.audio.active)
+                action.triggered.connect(lambda _=False, i=index: self.audio.select(i))
+            menu.addSeparator()
+        if self.current_file_path and not is_url(self.current_file_path):
+            menu.addAction(tr("Загрузить озвучку…")).triggered.connect(self.open_audio_file)
+
+    def open_audio_file(self):
+        """Озвучка отдельным файлом (.mka, .ac3, .aac…), выбранная вручную"""
+        if not self.current_file_path or is_url(self.current_file_path):
+            return
+        patterns = " ".join(f"*{ext}" for ext in AUDIO_EXTENSIONS)
+        path, _ = QFileDialog.getOpenFileName(
+            self, tr("Загрузить озвучку…"), str(Path(self.current_file_path).parent),
+            tr("Озвучка ({})").format(patterns))
+        if path:
+            self._add_audio_file(path)
+
+    def _add_audio_file(self, path: str):
+        if not self.audio.add_file(path):
+            QMessageBox.warning(self, tr("Ошибка"), tr("Не удалось открыть озвучку:\n{}").format(path))
 
     # --- Мышь над видео, меню по правому клику, снимок кадра ---
 
@@ -1062,7 +1086,7 @@ class MainWindow(QMainWindow):
         # Память видео: дорожки и скорость, выбранные в прошлый раз.
         # До открытия: дорожки Qt придут уже к новому видео
         audio_track, subtitle, speed = self.history.get_state(file_path)
-        self.audio.load_video(file_path, audio_track)
+        self.audio.load_video(file_path, audio_track, self.history.get_audio_file(file_path))
         self.subtitles.load_video(file_path, subtitle)
         if speed > 0:
             self._set_speed(speed)
@@ -1376,6 +1400,7 @@ class MainWindow(QMainWindow):
         self.history.save_video(self.current_file_path, position)
         self.history.save_state(self.current_file_path, self.audio.state(), self.subtitles.state(),
                                 self.player.player.playbackRate(), self.player.duration())
+        self.history.save_audio_file(self.current_file_path, self.audio.file_state())
 
     def _autosave_position(self):
         self._save_progress()
