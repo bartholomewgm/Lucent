@@ -8,7 +8,7 @@ Windows, — поэтому углы гладкие, а не вырезанны�
 
 from pathlib import Path
 
-from PyQt6.QtGui import QImage, QVector4D
+from PyQt6.QtGui import QColor, QImage, QVector4D
 from PyQt6.QtCore import Q_ARG, QMetaObject, QObject, QPoint, QPointF, QRectF, Qt, QTimer, QUrl, pyqtSignal, pyqtSlot
 from PyQt6.QtQuick import QQuickImageProvider
 from PyQt6.QtQuickWidgets import QQuickWidget
@@ -29,7 +29,6 @@ ASPECT_MODES = (
 )
 
 
-SUBTITLE_SCALES = {"small": 0.78, "medium": 1.0, "large": 1.3}
 _HIDDEN = "​"  # невидимый символ вместо текста субтитров в приёмнике кадров
 
 
@@ -158,9 +157,17 @@ class VideoFrame(QQuickWidget):
             self._ass_serial += 1
             self.rootObject().setProperty("assSource", f"image://ass/{self._ass_serial}")
 
-    def set_subtitle_style(self, size: str, background: bool):
-        self.rootObject().setProperty("subtitleScale", SUBTITLE_SCALES.get(size, 1.0))
-        self.rootObject().setProperty("subtitleBackground", background)
+    def set_subtitle_style(self, scale: int = 100, color: str = "#ffffff", bold: bool = False,
+                           background: int = 70, outline: bool = False, position: int = 6):
+        """Вид текстовых субтитров: размер в %, цвет букв, жирный, непрозрачность подложки в %
+        (0 — без неё), обводка, высота над нижним краем кадра в % его высоты"""
+        root = self.rootObject()
+        root.setProperty("subtitleScale", max(50, min(200, scale)) / 100)
+        root.setProperty("subtitleColor", QColor(color) if QColor.isValidColorName(color) else QColor("white"))
+        root.setProperty("subtitleBold", bool(bold))
+        root.setProperty("subtitleBackgroundOpacity", max(0, min(100, background)) / 100)
+        root.setProperty("subtitleOutline", bool(outline))
+        root.setProperty("subtitlePosition", max(0, min(40, position)) / 100)
 
     def set_enhancement(self, sharpness: int, deband: bool, anime: bool = False, fsr: bool = False,
                         grade=(0, 0, 0, 0)):

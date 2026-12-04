@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core import autostart
+from core.settings import SUBTITLE_STYLE_KEYS
 from core.folder_playlist import find_videos
 from core.media_formats import VIDEO_EXTENSIONS
 from core.version import APP_VERSION
@@ -43,6 +44,13 @@ from ui.glass_button import GlassLook, paint_glass, paint_glass_shadow
 from ui.video_frame import ASPECT_MODES
 from ui.styles import T, THEME_NAMES
 from core.i18n import LANGUAGES, bind, tr
+
+
+# Цвета букв субтитров: белый — по умолчанию, жёлтый — классика DVD
+SUBTITLE_COLORS = [
+    ("Белый", "#ffffff"), ("Жёлтый", "#ffe14d"), ("Светло-серый", "#d0d0d0"),
+    ("Голубой", "#7fd8ff"), ("Зелёный", "#8cf08c"), ("Розовый", "#ffa6d2"),
+]
 
 
 class ToggleSwitch(QAbstractButton):
@@ -103,9 +111,13 @@ class PercentSlider(QWidget):
     TRACK_WIDTH = 150
     KNOB = 18
 
-    def __init__(self, value: int = 0, minimum: int = 0, maximum: int = 100):
+    def __init__(self, value: int = 0, minimum: int = 0, maximum: int = 100, default: int = None,
+                 zero_off: bool = True):
         super().__init__()
         self._min, self._max = minimum, maximum
+        # Двойной клик возвращает default; у ±-ползунка по умолчанию — ноль
+        self._default = default if default is not None else (0 if minimum < 0 else None)
+        self._zero_off = zero_off  # ноль подписан «Выкл»
         self._value = max(minimum, min(maximum, int(value)))
         self.setFixedHeight(28)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -136,11 +148,11 @@ class PercentSlider(QWidget):
         if self._min < 0:
             self.label.setText(f"{self._value:+d}" if self._value else "0")
         else:
-            self.label.setText(tr("Выкл") if self._value == 0 else f"{self._value}%")
+            self.label.setText(tr("Выкл") if self._value == 0 and self._zero_off else f"{self._value}%")
 
     def mouseDoubleClickEvent(self, event):
-        if self._min < 0:
-            self.set_value(0)  # двойной клик — сбросить
+        if self._default is not None:
+            self.set_value(self._default)  # двойной клик — сбросить
 
     def resizeEvent(self, event):
         self.label.setGeometry(self.TRACK_WIDTH + 8, 0, self.label.width(), self.height())
@@ -193,6 +205,115 @@ class PercentSlider(QWidget):
         p.setBrush(QColor("white"))
         p.setPen(QPen(QColor(0, 0, 0, 30), 0.8))  # на светлой теме ручка не сливается с фоном
         p.drawEllipse(knob)
+
+
+class ColorSwatches(QWidget):
+    """Выбор цвета: ряд кружков, выбранный — в кольце акцентного цвета"""
+
+    changed = pyqtSignal(str)
+    SIZE, GAP = 22, 8
+
+    def __init__(self, options, current: str):
+        super().__init__()
+        self._options = options  # [(название, "#rrggbb")]
+        self._value = current.lower()
+        self.setFixedSize(len(options) * (self.SIZE + self.GAP) - self.GAP + 6, self.SIZE + 6)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMouseTracking(True)
+
+    def value(self) -> str:
+        return self._value
+
+    def set_value(self, value: str):
+        value = value.lower()
+        if value != self._value:
+            self._value = value
+            self.update()
+            self.changed.emit(value)
+
+    def _rect(self, index: int) -> QRectF:
+        return QRectF(3 + index * (self.SIZE + self.GAP), 3, self.SIZE, self.SIZE)
+
+    def _index_at(self, pos) -> int:
+        for index in range(len(self._options)):
+            if self._rect(index).adjusted(-3, -3, 3, 3).contains(QPointF(pos)):
+                return index
+        return -1
+
+    def mousePressEvent(self, event):
+        index = self._index_at(event.position())
+        if index >= 0:
+            self.set_value(self._options[index][1])
+
+    def mouseMoveEvent(self, event):
+        index = self._index_at(event.position())
+        self.setToolTip(tr(self._options[index][0]) if index >= 0 else "")
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for index, (_, color) in enumerate(self._options):
+            rect = self._rect(index)
+            if color.lower() == self._value:
+                p.setPen(QPen(T.color("accent"), 2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawEllipse(rect.adjusted(-2, -2, 2, 2))
+                rect = rect.adjusted(2.5, 2.5, -2.5, -2.5)
+            p.setPen(QPen(QColor(0, 0, 0, 60), 0.8))  # белый кружок виден и на светлой теме
+            p.setBrush(QColor(color))
+            p.drawEllipse(rect)
+
+
+class SubtitlePreview(QWidget):
+    """Как будут выглядеть субтитры: тот же расчёт, что в ui/video.qml, на «кадре» 16:9"""
+
+    def __init__(self, settings):
+        super().__init__()
+        self.settings = settings
+        self.setFixedHeight(150)
+        settings.changed.connect(lambda key, _value: key.startswith("subtitle_") and self.update())
+
+    def paintEvent(self, event):
+        from PyQt6.QtGui import QLinearGradient, QPainterPath
+        get = self.settings.get
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        frame = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        sky = QLinearGradient(frame.topLeft(), frame.bottomLeft())  # светлый кадр: видно и подложку, и обводку
+        sky.setColorAt(0, QColor(120, 170, 220))
+        sky.setColorAt(0.7, QColor(235, 215, 170))
+        sky.setColorAt(1, QColor(90, 110, 80))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(sky)
+        p.drawRoundedRect(frame, 10, 10)
+
+        # Размер — как в video.qml: доля высоты кадра; превью ниже кадра, поэтому крупнее
+        size = max(10.0, frame.height() * 0.048 * 2.2 * get("subtitle_scale") / 100)
+        font = QFont(self.font())
+        font.setPixelSize(round(size))
+        font.setWeight(QFont.Weight.Bold if get("subtitle_bold") else QFont.Weight.Medium)
+        text = tr("Так будут выглядеть субтитры")
+        metrics = QFontMetrics(font)
+        width = metrics.horizontalAdvance(text)
+        bottom = frame.bottom() - max(8.0, frame.height() * get("subtitle_position") / 100)
+        box = QRectF(frame.center().x() - width / 2, bottom - metrics.height(), width, metrics.height())
+        opacity = get("subtitle_bg_opacity")
+        if opacity > 0:
+            pad = QRectF(box).adjusted(-size * 0.45, -size * 0.175, size * 0.45, size * 0.175)
+            p.setBrush(QColor(0, 0, 0, round(255 * opacity / 100)))
+            p.drawRoundedRect(pad, size * 0.3, size * 0.3)
+        color = QColor(get("subtitle_color"))
+        baseline = QPointF(box.left(), box.top() + metrics.ascent())
+        if get("subtitle_outline") or opacity <= 0:
+            path = QPainterPath()
+            path.addText(baseline, font, text)
+            p.setPen(QPen(QColor("black"), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                          Qt.PenJoinStyle.RoundJoin))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(path)
+        p.setFont(font)
+        p.setPen(color if color.isValid() else QColor("white"))
+        p.drawText(baseline, text)
 
 
 class Segment(QPushButton):
@@ -525,12 +646,9 @@ class SettingsDialog(QDialog):
         card.addWidget(hint)
 
         card = self._section(layout, "Субтитры")
-        self._row(card, "Размер текста", self._segmented(
-            "subtitle_size", [("Мелкий", "small"), ("Средний", "medium"), ("Крупный", "large")]))
-        self._row(card, "Подложка под текстом", self._toggle("subtitle_background"),
-                  "Без неё — текст с чёрной обводкой")
         self._row(card, "Файлы рядом с видео", self._toggle("subtitle_autoload"),
                   "«Фильм.srt» рядом с «Фильм.mkv» включится сам")
+        self._subtitle_style_rows(card)
 
         card = self._section(layout, "Полноэкранный режим")
         self._row(card, "Прятать панель и курсор", self._segmented(
@@ -598,6 +716,54 @@ class SettingsDialog(QDialog):
             for widget in self.findChildren(QWidget):
                 widget.update()
             self.update()
+
+    def _subtitle_style_rows(self, card):
+        """Вид субтитров: размер, цвет, жирный, подложка, обводка, высота — и сброс всего этого"""
+        defaults = self.settings.DEFAULTS
+        preview = SubtitlePreview(self.settings)
+        preview_row = QWidget()
+        preview_layout = QVBoxLayout(preview_row)
+        preview_layout.setContentsMargins(0, 8, 0, 6)
+        preview_layout.addWidget(preview)
+        card.addWidget(preview_row)
+        self.subtitle_preview = preview
+
+        def slider(key, minimum, maximum, zero_off=False):
+            control = PercentSlider(self.settings.get(key), minimum, maximum, defaults[key], zero_off)
+            control.changed.connect(lambda value: self.settings.set(key, value))
+            return control
+
+        self.subtitle_controls = {
+            "subtitle_scale": slider("subtitle_scale", 50, 200),
+            "subtitle_color": ColorSwatches(SUBTITLE_COLORS, self.settings.get("subtitle_color")),
+            "subtitle_bold": self._toggle("subtitle_bold"),
+            "subtitle_bg_opacity": slider("subtitle_bg_opacity", 0, 100, zero_off=True),
+            "subtitle_outline": self._toggle("subtitle_outline"),
+            "subtitle_position": slider("subtitle_position", 0, 30),
+        }
+        self.subtitle_controls["subtitle_color"].changed.connect(
+            lambda value: self.settings.set("subtitle_color", value))
+        self._row(card, "Размер текста", self.subtitle_controls["subtitle_scale"])
+        self._row(card, "Цвет букв", self.subtitle_controls["subtitle_color"])
+        self._row(card, "Жирный шрифт", self.subtitle_controls["subtitle_bold"])
+        self._row(card, "Подложка под текстом", self.subtitle_controls["subtitle_bg_opacity"],
+                  "Непрозрачность тёмного фона. «Выкл» — текст с чёрной обводкой")
+        self._row(card, "Обводка букв", self.subtitle_controls["subtitle_outline"],
+                  "Чёрный контур — читается на светлом кадре")
+        self._row(card, "Высота над краем кадра", self.subtitle_controls["subtitle_position"])
+        reset = self._pill("Сбросить вид субтитров", self._reset_subtitle_style)
+        self._row(card, "По умолчанию", reset,
+                  "Размер, цвет, подложка, обводка и высота — как после установки. "
+                  "У .ass-файлов своё оформление")
+
+    def _reset_subtitle_style(self):
+        defaults = self.settings.DEFAULTS
+        for key, control in self.subtitle_controls.items():
+            if isinstance(control, ToggleSwitch):
+                control.setChecked(defaults[key])
+            else:
+                control.set_value(defaults[key])
+        self.settings.reset(SUBTITLE_STYLE_KEYS)  # на случай, если виджет уже стоял на этом значении
 
     def _pill(self, text: str, slot):
         btn = QPushButton()

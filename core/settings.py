@@ -6,6 +6,10 @@
 from PyQt6.QtCore import QObject, QSettings, pyqtSignal
 
 
+SUBTITLE_STYLE_KEYS = ("subtitle_scale", "subtitle_color", "subtitle_bold", "subtitle_bg_opacity",
+                       "subtitle_outline", "subtitle_position")
+
+
 class Settings(QObject):
     """Типизированная обёртка над QSettings с сигналом об изменении"""
 
@@ -42,8 +46,13 @@ class Settings(QObject):
         "subtitle_language": "",     # язык последней выбранной дорожки (ru, en…)
         "audio_language": "",        # язык последней выбранной звуковой дорожки
         "subtitle_autoload": True,   # подключать «Фильм.srt» рядом с «Фильм.mkv»
-        "subtitle_size": "medium",   # small | medium | large
-        "subtitle_background": True, # тёмная подложка под текстом
+        # Вид субтитров (текстовых; у .ass через libass — своё оформление). Сброс — SUBTITLE_STYLE_KEYS
+        "subtitle_scale": 100,       # размер текста, 50…200 %
+        "subtitle_color": "#ffffff", # цвет букв
+        "subtitle_bold": False,      # жирный шрифт
+        "subtitle_bg_opacity": 70,   # тёмная подложка: непрозрачность 0…100 % (0 — без неё)
+        "subtitle_outline": False,   # чёрная обводка букв (без подложки — всегда)
+        "subtitle_position": 6,      # высота над нижним краем кадра, % его высоты
         "sharpness_level": 0,        # резкость 0…100 %, 0 — выкл (ui/shaders/enhance.frag)
         "deband": False,             # сглаживать полосы на градиентах
         "settings_width": 0,         # размер окна настроек (0 — по умолчанию)
@@ -63,6 +72,25 @@ class Settings(QObject):
         self._store = QSettings(
             QSettings.Format.IniFormat, QSettings.Scope.UserScope, "Lucent", "Lucent"
         )
+        self._migrate()
+
+    def _migrate(self):
+        """Старые настройки субтитров (до 1.8): мелкий/средний/крупный и подложка вкл/выкл"""
+        store = self._store
+        if store.contains("subtitle_size"):
+            scale = {"small": 78, "large": 130}.get(str(store.value("subtitle_size")), 100)
+            if not store.contains("subtitle_scale"):
+                store.setValue("subtitle_scale", scale)
+            store.remove("subtitle_size")
+        if store.contains("subtitle_background"):
+            if str(store.value("subtitle_background")).lower() == "false" and not store.contains("subtitle_bg_opacity"):
+                store.setValue("subtitle_bg_opacity", 0)
+            store.remove("subtitle_background")
+
+    def reset(self, keys):
+        """Вернуть значения по умолчанию (каждое изменение — через changed)"""
+        for key in keys:
+            self.set(key, self.DEFAULTS[key])
 
     def get(self, key: str):
         default = self.DEFAULTS[key]

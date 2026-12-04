@@ -210,8 +210,12 @@ Item {
     }
 
     property string subtitleText: ""      // стилизованный текст (курсив, цвет…)
-    property real subtitleScale: 1.0      // мелкий / средний / крупный
-    property bool subtitleBackground: true
+    property real subtitleScale: 1.0      // размер: 0.5…2 от обычного
+    property color subtitleColor: "white"
+    property bool subtitleBold: false
+    property real subtitleBackgroundOpacity: 0.7  // 0 — без подложки
+    property bool subtitleOutline: false  // без подложки обводка есть всегда
+    property real subtitlePosition: 0.06  // высота над нижним краем кадра (доля)
     property string fontFamily: "Inter"
     // Пусто, пока видео нет: субтитры не висят над подложкой
     readonly property real subtitleSize: Math.max(13, root.pictureRect.height * 0.048 * root.subtitleScale)
@@ -229,26 +233,26 @@ Item {
             width: subtitleLabel.paintedWidth + root.subtitleSize * 0.9
             height: subtitleLabel.paintedHeight + root.subtitleSize * 0.35
             radius: root.subtitleSize * 0.3
-            color: "#b3000000"
-            visible: root.subtitleBackground
+            color: Qt.rgba(0, 0, 0, root.subtitleBackgroundOpacity)
+            visible: root.subtitleBackgroundOpacity > 0
         }
 
         Text {
             id: subtitleLabel
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: Math.max(8, parent.height * 0.06)
+            anchors.bottomMargin: Math.max(8, parent.height * root.subtitlePosition)
             width: Math.min(implicitWidth, parent.width * 0.9)
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
             textFormat: Text.StyledText
             text: root.subtitleText
-            color: "white"
+            color: root.subtitleColor
             font.family: root.fontFamily
             font.pixelSize: root.subtitleSize
-            font.weight: Font.Medium
+            font.weight: root.subtitleBold ? Font.Bold : Font.Medium
             // Без подложки — чёрная обводка, чтобы читалось на светлом кадре
-            style: root.subtitleBackground ? Text.Normal : Text.Outline
+            style: root.subtitleOutline || root.subtitleBackgroundOpacity <= 0 ? Text.Outline : Text.Normal
             styleColor: "black"
         }
     }

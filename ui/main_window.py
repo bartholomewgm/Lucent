@@ -32,7 +32,7 @@ from ui.styles import T, app_style, load_fonts, set_theme, GLASS_GAP, GLASS_RADI
 
 from core.player import VideoPlayer
 from core.history import HistoryManager
-from core.settings import Settings
+from core.settings import SUBTITLE_STYLE_KEYS, Settings
 from core.i18n import tr, set_language, retranslate
 from core.folder_playlist import FolderPlaylist
 from core.media_formats import FILE_FILTER_PATTERNS, VIDEO_EXTENSIONS, display_name, is_url, is_video, media_key
@@ -415,7 +415,7 @@ class MainWindow(QMainWindow):
             self.apply_theme(value)
         elif key == "language":
             self.apply_language(value)
-        elif key in ("subtitle_size", "subtitle_background", "sharpness_level", "deband", "fsr", *COLOR_KEYS):
+        elif key in (*SUBTITLE_STYLE_KEYS, "sharpness_level", "deband", "fsr", *COLOR_KEYS):
             self._apply_subtitle_style()
         elif key == "discord_presence":
             self.presence.set_enabled(value)
@@ -699,7 +699,7 @@ class MainWindow(QMainWindow):
 
     def _apply_subtitle_style(self):
         for frame in self._video_frames():
-            frame.set_subtitle_style(self.settings.get("subtitle_size"), self.settings.get("subtitle_background"))
+            frame.set_subtitle_style(*(self.settings.get(k) for k in SUBTITLE_STYLE_KEYS))
             frame.set_enhancement(self.settings.get("sharpness_level"), self.settings.get("deband"),
                                   self._anime_wanted(), self.settings.get("fsr"),
                                   tuple(self.settings.get(k) for k in COLOR_KEYS))

@@ -250,7 +250,7 @@ QTest.keyClick(slider, Qt.Key.Key_Right)
 R.check("Стрелка вправо — +5", slider.value() == before + 5, slider.value())
 QTest.mouseClick(slider, Qt.MouseButton.LeftButton, pos=QPoint(0, slider.height() // 2))
 R.check("До упора влево — выключено", w.settings.get("sharpness_level") == 0 and root.property("sharpness") == -1.0)
-color = [sl for sl in dialog.findChildren(PercentSlider) if sl is not slider]
+color = [sl for sl in dialog.findChildren(PercentSlider) if sl is not slider][:4]  # дальше — субтитры
 R.check("Четыре ползунка цвета, ноль — «0»", len(color) == 4 and all(sl.label.text() == "0" for sl in color),
         [sl.label.text() for sl in color])
 c = color[0]
