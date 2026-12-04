@@ -1214,16 +1214,23 @@ class MainWindow(QMainWindow):
             heading += "  ·  " + tr("Сезон {}, серия {}").format(*episode)
         for frame in self._video_frames():
             frame.show_next_episode(display_name(path), heading,
-                                    tr("Смотреть сейчас"), tr("Отмена"))
+                                    self._next_watch_text(self.NEXT_EPISODE_MS), tr("Отмена"))
         self._next_clock.start()
         self._next_timer.start()
         if not playing:
             self._set_play_state(False)
 
+    @staticmethod
+    def _next_watch_text(left_ms: int) -> str:
+        """«Смотреть сейчас · 5 с» — сколько осталось до автоматического переключения"""
+        return tr("Смотреть сейчас · {} с").format(max(1, -(-left_ms // 1000)))
+
     def _tick_next_episode(self):
-        progress = min(1.0, self._next_clock.elapsed() / self.NEXT_EPISODE_MS)
+        elapsed = self._next_clock.elapsed()
+        progress = min(1.0, elapsed / self.NEXT_EPISODE_MS)
+        text = self._next_watch_text(self.NEXT_EPISODE_MS - elapsed)
         for frame in self._video_frames():
-            frame.set_next_progress(progress)
+            frame.set_next_progress(progress, text)
         if progress >= 1.0:
             self._accept_next_episode()
 

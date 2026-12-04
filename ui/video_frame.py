@@ -179,8 +179,12 @@ class VideoFrame(QQuickWidget):
                             ("nextCancelText", cancel), ("nextProgress", 0.0), ("nextTitle", title)):
             root.setProperty(name, value)
 
-    def set_next_progress(self, progress: float):
-        self.rootObject().setProperty("nextProgress", progress)
+    def set_next_progress(self, progress: float, watch_text: str = ""):
+        """Сколько отсчёта прошло (0…1) и подпись кнопки с оставшимися секундами"""
+        root = self.rootObject()
+        root.setProperty("nextProgress", progress)
+        if watch_text and root.property("nextWatchText") != watch_text:
+            root.setProperty("nextWatchText", watch_text)
 
     def hide_next_episode(self):
         self.rootObject().setProperty("nextTitle", "")
