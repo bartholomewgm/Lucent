@@ -1,0 +1,49 @@
+# Сборка Lucent из исходников на чистой машине GitHub: установщик собирается проверяемо —
+# это нужно для бесплатной подписи кода SignPath Foundation (см. README → «Подпись кода»).
+name: Сборка
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.6"
+
+      - name: Зависимости
+        run: python -m pip install -r requirements-build.txt
+
+      - name: Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Сборка
+        run: python build.py
+
+      - name: Установщик (без подписи)
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lucent-Setup-unsigned
+          path: dist/Lucent-Setup.exe
+          if-no-files-found: error
+
+      # Подпись SignPath — добавится после одобрения заявки:
+      # - uses: signpath/github-action-submit-signing-request@v1
+      #   with:
+      #     api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      #     organization-id: <из SignPath>
+      #     project-slug: lucent
+      #     signing-policy-slug: release-signing
+      #     github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+      #     wait-for-completion: true
+      #     output-artifact-directory: signed

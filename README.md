@@ -131,6 +131,23 @@ Windows может показать «Система Windows защитила в
 
 </details>
 
+## Подпись кода / Code signing policy
+
+Установщик Lucent собирается из исходников этого репозитория на GitHub Actions ([.github/workflows/build.yml](.github/workflows/build.yml)) и подписывается.
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers / approvers: [bartholomewgm](https://github.com/bartholomewgm)
+- Сборка и подпись — только из этого репозитория; подписанный файл = собранный здесь исходный код.
+
+**Конфиденциальность / Privacy.** Lucent не собирает и не отправляет личные данные. В сеть он выходит только так:
+- **проверка обновлений** — раз в день запрашивает номер последней версии у GitHub (можно проверять вручную в настройках);
+- **отчёты о падениях** — после аварийного завершения отправляет в Sentry текст ошибки и версии программы, без имени пользователя в путях; выключается в настройках («Отправлять отчёты о падениях»);
+- **Discord** — только если включить в настройках: название и серия того, что вы смотрите, уходят в запущенный у вас Discord;
+- **видео по ссылке** — только адреса, которые вы открываете сами.
+
+This program will not transfer any other information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
 ## Лицензия
 
 Lucent — свободная программа под лицензией [GNU GPL v3](LICENSE): её можно использовать, изучать, изменять и распространять, в том числе за деньги, но изменённая версия тоже должна выходить под GPL v3 с открытым кодом и с указанием автора.

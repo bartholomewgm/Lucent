@@ -248,6 +248,8 @@ class MiniPlayer(QWidget):
         self.glow.follow(self.frameGeometry())
         c = self.controls
         c.setGeometry(8, self.height() - c.height() - 8, self.width() - 16, c.height())
+        # Кнопки на видео — над панелью управления, а не на полноэкранном отступе
+        self.video.set_bottom_inset(c.height() + 16)
         self.back_button.move(self.width() - self.back_button.width() - 10, 10)
 
     def _update_controls(self):
@@ -284,11 +286,15 @@ class MiniPlayer(QWidget):
                           (left, HTLEFT), (right, HTRIGHT), (top, HTTOP), (bottom, HTBOTTOM)):
             if hit:
                 return code
+        dpr = self.devicePixelRatio()
+        point = QPoint(round(x / dpr), round(y / dpr))
         if self.controls.isVisible():
-            dpr = self.devicePixelRatio()
-            point = QPoint(round(x / dpr), round(y / dpr))
             if self.controls.geometry().contains(point) or self.back_button.geometry().contains(point):
                 return HTCLIENT
+        # Кнопки на самом видео: «Пропустить вступление», карточка «Следующая серия» —
+        # иначе клик по ним стал бы перетаскиванием окна
+        if self.video.over_button(self.video.mapFrom(self, point)):
+            return HTCLIENT
         return HTCAPTION  # за любое место окно перетаскивается
 
     def nativeEvent(self, event_type, message):

@@ -8,7 +8,10 @@ import QtMultimedia
 Item {
     id: root
     property real radius: 24
-    property bool rounded: true          // false — полный экран: без маски, напрямую
+    property bool rounded: true
+    // Отступ карточки «Следующая серия» и кнопки «Пропустить вступление» от низа картинки:
+    // в окне — небольшой, на весь экран и в мини-плеере — над панелью управления
+    property real bottomInset: rounded ? 20 : 200          // false — полный экран: без маски, напрямую
     property color placeholderColor: "#8c000000"  // подложка, пока видео нет (из темы)
     // auto — как снято; stretch — растянуть;
     // при forcedAspect > 0 картинка показывается в заданных пропорциях (16:9, 4:3…)
@@ -272,7 +275,7 @@ Item {
         height: nextColumn.implicitHeight + 32
         x: root.cardArea.x + root.cardArea.width - width - 20
         // В полном экране — выше: внизу появляется панель управления
-        y: root.cardArea.y + root.cardArea.height - height - (root.rounded ? 20 : 200)
+        y: root.cardArea.y + root.cardArea.height - height - root.bottomInset
         radius: 16
         color: "#eb141418"
         border.color: "#33ffffff"
@@ -376,7 +379,7 @@ Item {
         height: 40
         radius: 20
         x: root.cardArea.x + root.cardArea.width - width - 20
-        y: root.cardArea.y + root.cardArea.height - height - (root.rounded ? 20 : 200)
+        y: root.cardArea.y + root.cardArea.height - height - root.bottomInset
         color: skipArea.containsMouse ? "white" : "#e6ffffff"
         Text {
             id: skipLabel

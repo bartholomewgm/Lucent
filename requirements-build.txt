@@ -1,0 +1,6 @@
+# Точные версии для сборки (GitHub Actions, .github/workflows/build.yml) — та же сборка, что на машине разработчика
+PyQt6==6.11.0
+PyQt6-Qt6==6.11.2
+PyQt6_sip==13.13.0
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.8

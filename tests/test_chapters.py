@@ -37,6 +37,30 @@ w.video_container.skip_requested.emit(); wait(800)
 R.check("Нажали — сразу после заставки", 12000 <= qp.position() < 15000, str(qp.position()))
 R.check("Кнопка пропала", wait_for(lambda: root.property("skipText") == "", 2000))
 
+R.section("Мини-плеер: кнопки на видео нажимаются")
+# Мини-плеер говорит Windows «тут заголовок» почти везде (перетаскивание за любое место) —
+# раньше клик по «Пропустить вступление» становился перетаскиванием окна
+import ctypes  # noqa: E402
+from PyQt6.QtCore import QRectF  # noqa: E402
+w.enter_mini(); wait(1500)
+mini = w.mini
+qp.setPosition(4000)
+mroot = mini.video.rootObject()
+R.check("В мини-плеере — кнопка «Пропустить вступление»",
+        wait_for(lambda: mroot.property("skipText") == "Пропустить вступление", 3000))
+skip = QRectF(mroot.property("skipRect"))
+R.check("Кнопка над панелью управления, внутри окна",
+        skip.isValid() and skip.bottom() < mini.height() - 40 and skip.top() > 0, (skip, mini.height()))
+center = mini.video.mapToGlobal(skip.center().toPoint())
+dpr = mini.devicePixelRatio()
+lparam = (round(center.y() * dpr) << 16) | (round(center.x() * dpr) & 0xFFFF)
+R.check("Над кнопкой — не «заголовок», клик дойдёт до неё", mini._hit_test(int(mini.winId()), lparam) == 1)
+user32 = ctypes.windll.user32
+user32.SetCursorPos(round(center.x() * dpr), round(center.y() * dpr)); wait(200)
+user32.mouse_event(0x0002, 0, 0, 0, 0); wait(60); user32.mouse_event(0x0004, 0, 0, 0, 0)
+R.check("Настоящий клик — вступление пропущено", wait_for(lambda: 12000 <= qp.position() < 16000, 3000), qp.position())
+w.exit_mini(); wait(800)
+
 R.section("Титры — следующая серия")
 qp.setPosition(33000)
 R.check("С началом титров — карточка, видео идёт",

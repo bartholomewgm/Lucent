@@ -195,6 +195,14 @@ class VideoFrame(QQuickWidget):
         if self.rootObject().property("skipText") != text:
             self.rootObject().setProperty("skipText", text)
 
+    def set_bottom_inset(self, pixels: float):
+        """Отступ карточки следующей серии и «Пропустить вступление» от низа картинки"""
+        self.rootObject().setProperty("bottomInset", pixels)
+
+    def over_button(self, pos) -> bool:
+        """Над карточкой следующей серии или кнопкой «Пропустить вступление» (координаты виджета)"""
+        return self._on_next_card(pos)
+
     def _on_next_card(self, pos) -> bool:
         """Мышь над карточкой следующей серии или кнопкой пропуска — это не клик по видео"""
         root = self.rootObject()
