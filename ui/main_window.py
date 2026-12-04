@@ -46,7 +46,7 @@ from core.chapters import credits_start, intro_skip_target, read_chapters
 from core import logs
 from ui.seek_preview import SeekPreview
 from ui.home_screen import HomeScreen
-from core import updater
+from core import keep_awake, updater
 from core.updates import UpdateChecker
 from core import media_controls
 from core.media_controls import MediaControls
@@ -1001,7 +1001,10 @@ class MainWindow(QMainWindow):
 
     def _check_fullscreen_idle(self):
         pos = QCursor.pos()
-        if pos != self._last_cursor_pos:
+        if pos != self._last_cursor_pos and not self.frameGeometry().contains(pos):
+            # Мышь двигают на другом мониторе — к видео это не относится: панель не показываем
+            self._last_cursor_pos = pos
+        elif pos != self._last_cursor_pos:
             self._last_cursor_pos = pos
             self._idle_clock.restart()
             self._show_cursor()
@@ -1447,6 +1450,8 @@ class MainWindow(QMainWindow):
         self._set_play_state(is_playing)
 
     def _set_play_state(self, is_playing: bool):
+        # Пока идёт видео, Windows не гасит экран и не засыпает (мышь при просмотре не двигают)
+        keep_awake.set_active(is_playing and bool(self.current_file_path))
         self.controls.set_play_button_state(is_playing)
         self.fs_controls.set_play_button_state(is_playing)
         if self.mini:
@@ -1490,6 +1495,7 @@ class MainWindow(QMainWindow):
         self._save_progress()
 
     def closeEvent(self, event):
+        keep_awake.set_active(False)
         self.presence.clear()
         if self._mini_active:
             self._save_mini_place()
