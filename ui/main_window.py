@@ -288,6 +288,8 @@ class MainWindow(QMainWindow):
         self.thumbnailer.ready.connect(self._on_thumbnail_ready)
         self.ambient.palette_changed.connect(self._on_ambient_palette)
         self.anime_detector.decided.connect(self._on_anime_decided)
+        # Японская звуковая дорожка — почти наверняка аниме: «Авто» решает сразу
+        self.audio.tracks_changed.connect(self._check_japanese_track)
         # Продолжение с места остановки — только когда файл загружен
         self.player.media_ready.connect(self._apply_pending_position)
         self.player.media_ready.connect(self._load_chapters)
@@ -707,6 +709,10 @@ class MainWindow(QMainWindow):
                 and self._anime_override() is None):
             self.anime_detector.start(self.player.video_sink(), self.current_file_path)
         self._apply_subtitle_style()
+
+    def _check_japanese_track(self):
+        if "ja" in self.audio.languages():
+            self.anime_detector.japanese_track()
 
     def _on_anime_decided(self, anime: bool):
         self._apply_subtitle_style()

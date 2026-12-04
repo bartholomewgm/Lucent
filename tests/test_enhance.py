@@ -166,6 +166,11 @@ decided, result = detect("textured.mp4")
 R.check("Текстурное видео (как снятое камерой) — не аниме", decided and result is False)
 R.check("…и Anime4K не включился", root.property("animeActive") is False)
 
+decided, result = detect("japanese.mkv")
+R.check("Японская звуковая дорожка — аниме сразу, даже без «анимешной» картинки", decided and result is True)
+R.check("…и Anime4K включился", root.property("animeActive") is True)
+detect("textured.mp4")  # дальше — снова «не аниме»
+
 R.section("Выбор в меню видео")
 w._toggle_anime_for_series()
 wait(300)

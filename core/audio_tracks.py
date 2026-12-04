@@ -111,6 +111,10 @@ class AudioTracks(QObject):
             return EXTERNAL + self._files.index(Path(self.external.path))
         return self._qp.activeAudioTrack()
 
+    def languages(self) -> list:
+        """Языки встроенных дорожек (ru, ja…) — по ним MainWindow узнаёт аниме"""
+        return [code for _index, _label, code in self._tracks]
+
     def count(self) -> int:
         return len(self._tracks) + len(self._files)
 

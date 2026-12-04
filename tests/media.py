@@ -84,7 +84,7 @@ def ensure_media() -> Path:
     """Создать недостающие тестовые файлы (уже созданные не трогаем); вернуть папку с ними"""
     MEDIA.mkdir(exist_ok=True)
     wanted = ("plain.mp4", "embedded.mkv", "multiaudio.mkv", "chapters.mkv", "chapters.mp4", "stream.mp4",
-              "gradient.mp4", "anime.mp4", "textured.mp4", "dub_880.mka", "dub_660.ac3")
+              "gradient.mp4", "anime.mp4", "textured.mp4", "dub_880.mka", "dub_660.ac3", "japanese.mkv")
     if all((MEDIA / name).exists() for name in wanted):
         return MEDIA
     ffmpeg = find_ffmpeg()
@@ -131,6 +131,10 @@ def ensure_media() -> Path:
     # Озвучка отдельными файлами (core/external_audio.py): другой тон, чем у plain.mp4 (440 Гц)
     run("dub_880.mka", "-f", "lavfi", "-i", f"sine=frequency=880:duration={DURATION}", "-c:a", "libopus")
     run("dub_660.ac3", "-f", "lavfi", "-i", f"sine=frequency=660:duration={DURATION}", "-c:a", "ac3")
+    # Anime4K «Авто»: картинка как снятая камерой, но японская звуковая дорожка — значит, аниме
+    run("japanese.mkv", "-i", "textured.mp4", "-f", "lavfi", "-i", f"sine=frequency=500:duration={DURATION}",
+        "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-t", "20",
+        "-metadata:s:a:0", "language=jpn")
     return MEDIA
 
 
