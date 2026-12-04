@@ -70,6 +70,11 @@ def main():
     window = MainWindow()
     window.show()
     server.files_received.connect(window.open_external)
+    # Перезапуск после обновления из приложения — то же видео, с того же места (история)
+    resumed = window.settings.get("resume_after_update")
+    if resumed:
+        window.settings.set("resume_after_update", "")
+        files = files or [resumed]
     window.open_files(files)
 
     # Прошлый запуск упал так, что окно с ошибкой показать было нельзя, — отчёт сам

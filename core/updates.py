@@ -22,12 +22,26 @@ LATEST_URL = RELEASES_URL  # перенаправляет на страницу 
 RATE_LIMITED = (403, 429)
 CHECK_EVERY_S = 24 * 3600
 TIMEOUT_MS = 10000
+SETUP_NAME = "Lucent-Setup.exe"
 
 
 def parse_version(text: str) -> tuple:
     """«v1.2.0», «1.2», «Lucent 1.2.3» → (1, 2, 3); не версия — ()"""
     match = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", text or "")
     return tuple(int(part or 0) for part in match.groups()) if match else ()
+
+
+def setup_asset(release: dict) -> tuple:
+    """Установщик из файлов релиза: (ссылка, sha256) или ("", "")"""
+    assets = [a for a in release.get("assets") or [] if isinstance(a, dict)]
+    for asset in sorted(assets, key=lambda a: a.get("name") != SETUP_NAME):
+        name = str(asset.get("name") or "")
+        url = str(asset.get("browser_download_url") or "")
+        if url and name.lower().endswith(".exe") and "setup" in name.lower():
+            digest = str(asset.get("digest") or "")
+            sha = digest.split(":", 1)[1].lower() if digest.lower().startswith("sha256:") else ""
+            return url, sha
+    return "", ""
 
 
 class UpdateChecker(QObject):
@@ -41,6 +55,8 @@ class UpdateChecker(QObject):
         self._reply = None
         self._manual = False
         self.latest_version = ""  # последняя версия на GitHub (после проверки)
+        self.setup_url = ""       # установщик этой версии (для обновления из приложения)
+        self.setup_sha256 = ""    # его SHA-256 из описания релиза; без API — неизвестна
 
     def check_if_due(self):
         """При запуске: проверить, если включено и прошли сутки с прошлой проверки"""
@@ -83,6 +99,9 @@ class UpdateChecker(QObject):
             self.finished.emit("error")
             return
         page = reply.url().resolved(QUrl(tag)).toString()
+        # Файлы релиза лежат по постоянному адресу …/releases/download/<тег>/<имя>
+        self.setup_url = page.replace("/releases/tag/", "/releases/download/", 1) + "/" + SETUP_NAME
+        self.setup_sha256 = ""
         self._report(parse_version(tag.rsplit("/tag/", 1)[1]), page, "")
 
     def _on_finished(self):
@@ -100,6 +119,7 @@ class UpdateChecker(QObject):
         except ValueError:
             self.finished.emit("error")
             return
+        self.setup_url, self.setup_sha256 = setup_asset(data)
         self._report(parse_version(data.get("tag_name") or data.get("name") or ""),
                      data.get("html_url") or "", (data.get("body") or "").strip())
 

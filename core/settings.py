@@ -35,6 +35,7 @@ class Settings(QObject):
         "queue": [],                 # она сама (пути и ссылки)
         "check_updates": True,       # раз в день смотреть новый релиз на GitHub
         "skipped_version": "",       # «Пропустить эту версию»
+        "resume_after_update": "",   # видео, которое смотрели перед обновлением из приложения
         "send_reports": True,        # после падения — отчёт в Sentry (core/report.py)
         "last_update_check": 0,      # когда проверяли (секунды с 1970)
         "subtitles_enabled": True,   # выключали субтитры — у следующего видео тоже выключены

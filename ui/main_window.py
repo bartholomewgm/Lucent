@@ -1,5 +1,4 @@
 import ctypes
-import re
 import sys
 from pathlib import Path
 
@@ -13,9 +12,9 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QHBoxLayout,
 )
-from PyQt6.QtCore import Qt, QTimer, QElapsedTimer, QLibraryInfo, QPoint, QStandardPaths, QTranslator, QUrl
+from PyQt6.QtCore import Qt, QTimer, QElapsedTimer, QLibraryInfo, QPoint, QStandardPaths, QTranslator
 from PyQt6.QtMultimedia import QMediaPlayer
-from PyQt6.QtGui import QShortcut, QKeySequence, QDragEnterEvent, QDropEvent, QCursor, QDesktopServices
+from PyQt6.QtGui import QShortcut, QKeySequence, QDragEnterEvent, QDropEvent, QCursor
 
 from ui.sidebar import SidebarWidget, SidebarDrawer
 from ui.controls import ControlsWidget, format_time
@@ -24,6 +23,7 @@ from ui.glass import GlassBackground
 from ui.glass_button import GlassLook
 from ui.video_frame import VideoFrame, ASPECT_MODES
 from ui.mini_player import MiniPlayer
+from ui.update_dialog import UpdateDialog
 from ui.window_frame import (TitleBar, handle_native_event, restore_native_frame, IS_WINDOWS,
                               normal_rect, set_normal_rect)
 from ui.settings_dialog import SettingsDialog
@@ -46,10 +46,10 @@ from core.chapters import credits_start, intro_skip_target, read_chapters
 from core import logs
 from ui.seek_preview import SeekPreview
 from ui.home_screen import HomeScreen
+from core import updater
 from core.updates import UpdateChecker
 from core import media_controls
 from core.media_controls import MediaControls
-from core.version import RELEASES_URL
 from ui.glass import make_glass_menu
 from core.ambient import AmbientColors
 from core.anime_detect import AnimeDetector
@@ -120,6 +120,7 @@ class MainWindow(QMainWindow):
         self.audio = AudioTracks(self.player, self.settings, self)
         self.seek_preview = SeekPreview()
         self.updates = UpdateChecker(self.settings, self)
+        self.update_dialog = None  # окно «Вышла новая версия», пока открыто
         # Медиакнопки клавиатуры и наушников, панель Windows с названием видео
         self.media_controls = MediaControls(self)
         self.media_controls.button_pressed.connect(self._on_media_button)
@@ -540,25 +541,38 @@ class MainWindow(QMainWindow):
         return self.settings.get("skip_seconds") * 1000
 
     def _on_update_available(self, version: str, url: str, notes: str):
-        """Вышла новая версия: скачать (страница релиза), позже или пропустить её"""
-        box = QMessageBox(self)
-        box.setWindowTitle("Lucent")
-        box.setIcon(QMessageBox.Icon.Information)
-        box.setText(tr("Вышла новая версия Lucent {}").format(version))
-        # Описание релиза — Markdown; в окне сообщения разметка не нужна
-        notes = re.sub(r"[#*`>]+", "", notes).strip()
-        if len(notes) > 700:
-            notes = notes[:700].rsplit("\n", 1)[0] + "\n…"
-        box.setInformativeText(notes or tr("Установщик — на странице релиза."))
-        download = box.addButton(tr("Скачать"), QMessageBox.ButtonRole.AcceptRole)
-        box.addButton(tr("Позже"), QMessageBox.ButtonRole.RejectRole)
-        skip = box.addButton(tr("Пропустить эту версию"), QMessageBox.ButtonRole.DestructiveRole)
-        box.setDefaultButton(download)
-        box.exec()
-        if box.clickedButton() is download:
-            QDesktopServices.openUrl(QUrl(url or RELEASES_URL))
-        elif box.clickedButton() is skip:
-            self.settings.set("skipped_version", version)
+        """Вышла новая версия: окно с описанием, установка прямо отсюда (ui/update_dialog.py)"""
+        if self.update_dialog is not None:
+            self.update_dialog.raise_()
+            self.update_dialog.activateWindow()
+            return
+        # Над открытыми настройками (проверка по кнопке), иначе их модальность закроет окно от мыши
+        parent = QApplication.activeModalWidget() or self
+        dialog = UpdateDialog(version, notes, url, self.updates.setup_url, self.updates.setup_sha256, parent)
+        dialog.skipped.connect(lambda v: self.settings.set("skipped_version", v))
+        dialog.install_ready.connect(self._install_update)
+        dialog.destroyed.connect(lambda: setattr(self, "update_dialog", None))
+        self.update_dialog = dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _install_update(self, setup: str):
+        """Установщик скачан и проверен: запомнить видео, запустить установку и выйти —
+        файлы работающей программы Windows заменить не даст. Установщик откроет Lucent снова"""
+        if self.current_file_path:
+            self.settings.set("resume_after_update", self.current_file_path)
+        if not updater.install(setup):
+            self.settings.set("resume_after_update", "")
+            QMessageBox.warning(self, "Lucent", tr("Не удалось запустить установку обновления."))
+            if self.update_dialog is not None:
+                self.update_dialog.close()
+            return
+        for widget in QApplication.topLevelWidgets():  # настройки и прочие окна — тоже
+            if widget is not self and widget.isVisible():
+                widget.close()
+        self.close()
+        QApplication.quit()
 
     def open_settings(self):
         dialog = SettingsDialog(self.settings, self, self.updates)
