@@ -62,9 +62,6 @@
   header .wrap { display: flex; align-items: center; gap: 18px; height: 64px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; text-decoration: none; }
   .brand img { width: 30px; height: 30px; }
-  nav.links { display: flex; gap: 22px; margin-left: 18px; }
-  nav.links a { color: var(--sub); text-decoration: none; font-size: 15px; }
-  nav.links a:hover { color: var(--text); }
   .spacer { flex: 1; }
   .langs { display: flex; background: var(--glass); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
   .langs button {
@@ -146,15 +143,6 @@
   .tech b { display: block; font-size: 16px; }
   .tech span { color: var(--sub); font-size: 15px; }
 
-  /* Скачать */
-  .download { text-align: center; padding-bottom: 80px; }
-  .download .box {
-    background: linear-gradient(135deg, rgba(59, 130, 246, .18), rgba(139, 92, 246, .18));
-    border: 1px solid var(--line); border-radius: 30px; padding: 56px 28px;
-  }
-  .download h2 { font-size: clamp(30px, 4vw, 44px); margin: 0 0 28px; }
-  .download p { color: var(--sub); margin: 0 0 30px; }
-  .download .small { margin-top: 18px; font-size: 14px; color: var(--faint); }
   code {
     font-family: "Cascadia Code", Consolas, monospace; font-size: 14px;
     background: rgba(0, 0, 0, .3); padding: 3px 8px; border-radius: 8px;
@@ -178,7 +166,6 @@
   @media (max-width: 900px) {
     .grid { grid-template-columns: repeat(2, 1fr); }
     .split { grid-template-columns: 1fr; }
-    nav.links { display: none; }
   }
   @media (max-width: 560px) {
     .grid { grid-template-columns: 1fr; }
@@ -197,9 +184,6 @@
 <header>
   <div class="wrap">
     <a class="brand" href="#top"><img src="assets/icon.png" alt=""><span>Lucent</span></a>
-    <nav class="links">
-      <a href="#download" data-i18n="nav_download">Скачать</a>
-    </nav>
     <div class="spacer"></div>
     <button class="snow-toggle" id="snow-toggle" aria-pressed="false" data-i18n-title="snow" title="Снег" aria-label="Снег">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 12L12.00 2.50M12.00 5.80L13.93 3.50M12.00 5.80L10.07 3.50M12 12L3.77 7.25M6.63 8.90L5.60 6.08M6.63 8.90L3.68 9.42M12 12L3.77 16.75M6.63 15.10L3.68 14.58M6.63 15.10L5.60 17.92M12 12L12.00 21.50M12.00 18.20L10.07 20.50M12.00 18.20L13.93 20.50M12 12L20.23 16.75M17.37 15.10L18.40 17.92M17.37 15.10L20.32 14.58M12 12L20.23 7.25M17.37 8.90L20.32 9.42M17.37 8.90L18.40 6.08"/></svg>
@@ -368,18 +352,6 @@
     </div>
   </section>
 
-  <section id="download" class="download">
-    <div class="wrap">
-      <div class="box">
-        <h2 data-i18n="dl_title">Попробуйте Lucent</h2>
-        <a class="btn primary" href="https://github.com/bartholomewgm/Lucent/releases/latest/download/Lucent-Setup.exe">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
-          <span data-i18n="download_btn">Скачать для Windows</span>
-        </a>
-        <div class="small"><span data-i18n="dl_small">Windows 10 и 11, 64 бита</span></div>
-      </div>
-    </div>
-  </section>
 </main>
 
 <footer>
@@ -392,7 +364,7 @@
 <script>
   const T = {
     uk: {
-      nav_download: "Завантажити", snow: "Сніг",
+      snow: "Сніг",
       hero_title: "Кіно в&nbsp;<em>скляній</em> рамці",
       hero_lead: "Lucent — безкоштовний відеоплеєр для Windows у стилі Liquid Glass. Фон підлаштовується під кольори відео, серіали продовжуються самі, а зображення можна зробити чіткішим.",
       download_btn: "Завантажити для Windows", source_btn: "Вихідний код",
@@ -415,13 +387,11 @@
       pic_deband: "Прибирає «сходинки» на небі та в темних сценах, які залишає стиснення.",
       pic_anime: "Нейромережа для аніме: чисті лінії та збільшення ×2. У режимі «Авто» сама розуміє, що ввімкнено аніме.",
       alt_settings: "Налаштування: покращення зображення",
-      dl_title: "Спробуйте Lucent",
-      dl_small: "Windows 10 і 11, 64 біти",
       license: "Вільна програма за ліцензією", credits: "Усередині:",
       title: "Lucent — відеоплеєр для Windows"
     },
     en: {
-      nav_download: "Download", snow: "Snow",
+      snow: "Snow",
       hero_title: "Movies in a&nbsp;<em>glass</em> frame",
       hero_lead: "Lucent is a free video player for Windows in the Liquid Glass style. The background follows the colours of the video, series continue on their own, and the picture can be made sharper.",
       download_btn: "Download for Windows", source_btn: "Source code",
@@ -444,8 +414,6 @@
       pic_deband: "Removes the “steps” in skies and dark scenes left by compression.",
       pic_anime: "A neural network for anime: clean lines and 2× upscaling. In “Auto” it figures out by itself that anime is playing.",
       alt_settings: "Settings: picture enhancement",
-      dl_title: "Try Lucent",
-      dl_small: "Windows 10 and 11, 64-bit",
       license: "Free software under the", credits: "Inside:",
       title: "Lucent — video player for Windows"
     }
