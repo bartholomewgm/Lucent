@@ -6,10 +6,13 @@
 
 Текст реплики уходит сигналом text_changed (стилизованный текст Qt Quick) —
 показывает его VideoFrame поверх картинки, со своим размером и подложкой.
+Файлы .ass/.ssa, если есть libass (core/libass.py), рисуются ею как задумано — со
+шрифтами, положением и анимацией: тогда вместо текста — сигнал ass_changed(путь).
 """
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
+from core import libass
 from core.i18n import tr
 from core.subtitles import SubtitleFile, find_sidecar_subtitles, language_of, to_styled_text
 from core.media_formats import is_url
@@ -20,6 +23,7 @@ EMBEDDED, FILE = "embedded", "file"
 
 class SubtitleTracks(QObject):
     text_changed = pyqtSignal(str)   # текст для показа; "" — ничего
+    ass_changed = pyqtSignal(object)  # файл .ass/.ssa для libass; None — libass не нужна
     tracks_changed = pyqtSignal()    # список дорожек или выбранная дорожка
     message = pyqtSignal(str)        # короткая надпись поверх видео
 
@@ -50,6 +54,7 @@ class SubtitleTracks(QObject):
         self.delay_ms = 0
         self._text = ""
         self._timer.stop()
+        self._set_ass(None)
 
     # ----- видео -----
 
@@ -155,7 +160,10 @@ class SubtitleTracks(QObject):
     def select(self, key, remember: bool = True):
         self.active = key
         self._qp.setActiveSubtitleTrack(key[1] if key and key[0] == EMBEDDED else -1)
-        if key and key[0] == FILE:
+        path = self._files[key[1]].path if key and key[0] == FILE else None
+        use_libass = path is not None and libass.is_ass(path) and libass.available() and not self._ass_failed(path)
+        self._set_ass(path if use_libass else None)
+        if key and key[0] == FILE and not use_libass:
             self._timer.start()
         else:
             self._timer.stop()
@@ -237,8 +245,32 @@ class SubtitleTracks(QObject):
             self._set_text("")
         self._update_file_text()
 
+    # ----- libass -----
+
+    _ass_path = None
+    _ass_broken = set()   # файлы, которые libass не смогла прочитать — их показываем текстом
+
+    def _set_ass(self, path):
+        if path != self._ass_path:
+            self._ass_path = path
+            self.ass_changed.emit(path)
+
+    def _ass_failed(self, path) -> bool:
+        return str(path) in self._ass_broken
+
+    def libass_failed(self, path):
+        """libass не прочитала файл — показать его по-старому, текстом"""
+        self._ass_broken.add(str(path))
+        if self.active and self.active[0] == FILE:
+            self.select(self.active, remember=False)
+
+    @property
+    def ass_path(self):
+        """Файл, который сейчас рисует libass (или None)"""
+        return self._ass_path
+
     def _update_file_text(self):
-        if not (self.active and self.active[0] == FILE):
+        if not (self.active and self.active[0] == FILE) or self._ass_path is not None:
             return
         sub = self._files[self.active[1]]
         self._set_text(sub.text_at(self._qp.position() - self.delay_ms))

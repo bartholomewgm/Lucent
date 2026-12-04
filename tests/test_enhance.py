@@ -189,6 +189,45 @@ w.settings.set("anime4k_mode", "off")
 R.check("Режим «Выкл» — выбор в меню не действует", root.property("animeActive") is False)
 w.settings.set("anime4k_series", [])
 w.player.pause()
+R.section("AMD FSR и цвет")
+w.load_video(str(MEDIA / "anime.mp4"))
+wait_for(lambda: w.player.is_ready(), 8000)
+wait(1500)
+w.player.pause()
+w.resize(1400, 900)
+plain = grab()
+w.settings.set("fsr", True)
+fsr = grab()
+R.check("FSR: видео меньше окна — включился", root.property("fsrActive") is True)
+def whole_diff(a, b):
+    """Сколько точек сетки по всему кадру отличаются — FSR меняет только края"""
+    return sum(1 for y in range(0, a.height(), 4) for x in range(0, a.width(), 4)
+               if a.pixelColor(x, y).getRgb() != b.pixelColor(x, y).getRgb())
+
+
+R.check("FSR: картинка на месте и меняется на краях", visible(fsr) and whole_diff(plain, fsr) > 0, whole_diff(plain, fsr))
+R.check("FSR: заливка того же цвета", all(abs(a - b) <= 4 for a, b in zip(fill(plain), fill(fsr))))
+w.settings.set("anime4k_mode", "always")
+grab()
+R.check("Вместе с Anime4K FSR не нужен", root.property("animeActive") is True and root.property("fsrActive") is False)
+w.settings.set("anime4k_mode", "off")
+w.resize(560, 380)
+grab()
+R.check("Окно не больше видео — FSR не включается", root.property("fsrActive") is False)
+w.resize(1400, 900)
+w.settings.set("fsr", False)
+R.check("FSR выключили — как было", changed(plain, grab()) == 0)
+
+w.settings.set("color_saturation", -50)
+gray = fill(grab())
+R.check("Насыщенность −50 — серая картинка", max(gray[:3]) - min(gray[:3]) <= 3, gray)
+w.settings.set("color_saturation", 0)
+w.settings.set("color_brightness", 40)
+bright = fill(grab())
+R.check("Яркость +40 — светлее", sum(bright[:3]) > sum(fill(plain)[:3]) + 30, (bright, fill(plain)))
+w.settings.set("color_brightness", 0)
+R.check("Цвет сбросили — как было", changed(plain, grab()) == 0)
+
 R.section("Ползунок резкости в настройках")
 from PyQt6.QtCore import QPoint, Qt  # noqa: E402
 from PyQt6.QtTest import QTest  # noqa: E402
@@ -211,6 +250,16 @@ QTest.keyClick(slider, Qt.Key.Key_Right)
 R.check("Стрелка вправо — +5", slider.value() == before + 5, slider.value())
 QTest.mouseClick(slider, Qt.MouseButton.LeftButton, pos=QPoint(0, slider.height() // 2))
 R.check("До упора влево — выключено", w.settings.get("sharpness_level") == 0 and root.property("sharpness") == -1.0)
+color = [sl for sl in dialog.findChildren(PercentSlider) if sl is not slider]
+R.check("Четыре ползунка цвета, ноль — «0»", len(color) == 4 and all(sl.label.text() == "0" for sl in color),
+        [sl.label.text() for sl in color])
+c = color[0]
+ct = c._track()
+QTest.mouseClick(c, Qt.MouseButton.LeftButton, pos=QPoint(round(ct.left() + ct.width() * 0.75), c.height() // 2))
+R.check("Правее центра — плюс", 20 <= w.settings.get("color_brightness") <= 30 and c.label.text().startswith("+"),
+        (w.settings.get("color_brightness"), c.label.text()))
+QTest.mouseDClick(c, Qt.MouseButton.LeftButton, pos=QPoint(round(ct.left() + ct.width() * 0.75), c.height() // 2))
+R.check("Двойной клик — снова 0", w.settings.get("color_brightness") == 0, w.settings.get("color_brightness"))
 dialog.close()
 
 finish(R)

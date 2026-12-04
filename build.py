@@ -91,6 +91,7 @@ def main():
         "--add-data", f"{ROOT / 'ui' / 'video.qml'};ui",
         "--add-data", f"{ROOT / 'ui' / 'Anime4K.qml'};ui",
         "--add-data", f"{ROOT / 'ui' / 'shaders'};ui/shaders",  # .qsb и лицензия Anime4K
+        "--add-data", f"{ROOT / 'resources' / 'libass'};resources/libass",  # субтитры ASS: DLL и лицензии
         "--distpath", str(DIST),
         "--workpath", str(BUILD),
         "--specpath", str(BUILD),

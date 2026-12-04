@@ -36,7 +36,15 @@ Item {
                                         && animeSize.height > 0 && video.sourceRect.height <= 1088
     readonly property bool animeUpscale: animeActive && pictureInVideo.width * dpr > animeSize.width * 1.2
                                          && pictureInVideo.height * dpr > animeSize.height * 1.2
-    readonly property bool enhance: (sharpness >= 0 || deband || animeActive) && shaderReady
+    // AMD FSR: увеличение видео меньше экрана (не вместе с Anime4K — тот увеличивает сам)
+    property bool fsr: false
+    readonly property bool fsrActive: fsr && !animeActive && shaderReady && hasVideo && animeSize.width > 0
+                                      && video.sourceRect.height <= 2160
+                                      && pictureInVideo.width * dpr > animeSize.width * 1.1
+    // Цвет: яркость, контраст, насыщенность, гамма (−1…1, 0 — как есть)
+    property vector4d grade: Qt.vector4d(0, 0, 0, 0)
+    readonly property bool gradeOn: grade.x !== 0 || grade.y !== 0 || grade.z !== 0 || grade.w !== 0
+    readonly property bool enhance: (sharpness >= 0 || deband || animeActive || fsrActive || gradeOn) && shaderReady
     // «Авто»: если пропорции области почти совпадают с видео (до 8%), чуть подрезаем
     // края вместо тонких полос; при большой разнице (4:3 на широком) оставляем поля
     readonly property real maxSmartCrop: 1.08
@@ -91,7 +99,7 @@ Item {
             live: true
             visible: false
             // Для Anime4K — в размере самого видео (картинка пиксель в пиксель), иначе — экрана
-            textureSize: root.animeActive ? Qt.size(Math.round(video.width * root.nativeScaleX),
+            textureSize: root.animeActive || root.fsrActive ? Qt.size(Math.round(video.width * root.nativeScaleX),
                                                     Math.round(video.height * root.nativeScaleY))
                                           : Qt.size(0, 0)
         }
@@ -134,6 +142,10 @@ Item {
             property real smoothing: root.deband ? 1 : 0
             property real anime: root.animeUpscale ? 2 : root.animeActive ? 1 : 0
             property vector4d picture: frame.pictureUv
+            property real fsr: root.fsrActive ? 1 : 0
+            property vector4d grade: root.grade
+            property size sourceSize: Qt.size(Math.round(video.width * root.nativeScaleX),
+                                              Math.round(video.height * root.nativeScaleY))
             property variant animeRestored: anime4k.restored
             property variant animeUpscaled: anime4k.upscaled
             fragmentShader: "shaders/enhance.frag.qsb"
@@ -178,6 +190,21 @@ Item {
     }
 
     // ----- Субтитры: внизу видимой картинки, размер — от её высоты -----
+
+    // Субтитры ASS/SSA через libass (core/libass.py): готовая картинка размера видимой картинки
+    property string assSource: ""
+    Image {
+        id: assLayer
+        x: root.pictureRect.x
+        y: root.pictureRect.y
+        width: root.pictureRect.width
+        height: root.pictureRect.height
+        source: root.assSource
+        visible: root.assSource !== "" && root.hasVideo
+        cache: false
+        smooth: true
+        z: 2
+    }
 
     property string subtitleText: ""      // стилизованный текст (курсив, цвет…)
     property real subtitleScale: 1.0      // мелкий / средний / крупный

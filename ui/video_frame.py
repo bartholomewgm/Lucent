@@ -8,7 +8,9 @@ Windows, — поэтому углы гладкие, а не вырезанны�
 
 from pathlib import Path
 
+from PyQt6.QtGui import QImage, QVector4D
 from PyQt6.QtCore import Q_ARG, QMetaObject, QObject, QPoint, QPointF, QRectF, Qt, QTimer, QUrl, pyqtSignal, pyqtSlot
+from PyQt6.QtQuick import QQuickImageProvider
 from PyQt6.QtQuickWidgets import QQuickWidget
 from PyQt6.QtWidgets import QApplication
 
@@ -64,6 +66,17 @@ class _SubtitleCatcher(QObject):
         self.caught.emit(text)
 
 
+class _AssImages(QQuickImageProvider):
+    """Картинка субтитров libass для QML: image://ass/<номер>"""
+
+    def __init__(self):
+        super().__init__(QQuickImageProvider.ImageType.Image)
+        self.image = QImage()
+
+    def requestImage(self, image_id, requested_size):
+        return self.image, self.image.size()
+
+
 class VideoFrame(QQuickWidget):
     double_clicked = pyqtSignal()
     picture_changed = pyqtSignal()  # картинка сдвинулась или сменила размер
@@ -86,6 +99,15 @@ class VideoFrame(QQuickWidget):
         else:
             # Мини-плеер: непрозрачное видео, поверх него — обычные виджеты панели
             self.setClearColor(Qt.GlobalColor.black)
+        # Субтитры ASS через libass (core/libass.py) — картинкой поверх видео
+        self._ass_images = _AssImages()
+        self.engine().addImageProvider("ass", self._ass_images)
+        self._ass = None
+        self._ass_time = None
+        self._ass_serial = 0
+        self._ass_timer = QTimer(self)
+        self._ass_timer.setInterval(33)  # ~30 раз в секунду: караоке и анимация плавные
+        self._ass_timer.timeout.connect(self._ass_tick)
         self.setSource(QUrl.fromLocalFile(str(QML_FILE)))
         if self.status() == QQuickWidget.Status.Error:
             raise RuntimeError("video.qml: " + "; ".join(e.toString() for e in self.errors()))
@@ -108,15 +130,48 @@ class VideoFrame(QQuickWidget):
     def set_subtitle(self, text: str):
         self.rootObject().setProperty("subtitleText", text)
 
+    def set_ass(self, renderer, time_fn=None):
+        """Субтитры ASS через libass: renderer (core.libass.AssRenderer) и откуда брать время (мс);
+        None — убрать"""
+        self._ass, self._ass_time = renderer, time_fn
+        if renderer is None:
+            self._ass_timer.stop()
+            self.rootObject().setProperty("assSource", "")
+            return
+        renderer.set_size(0, 0)  # новый файл или другое окно — нарисовать заново
+        self._ass_timer.start()
+        self._ass_tick()
+
+    def _ass_tick(self):
+        if self._ass is None:
+            return
+        rect = self.picture_rect()
+        dpr = self.devicePixelRatioF()
+        width, height = round(rect.width() * dpr), round(rect.height() * dpr)
+        if width < 2 or height < 2:
+            return
+        video = self._sink.videoSize()
+        self._ass.set_size(width, height, video.width(), video.height())
+        image = self._ass.render(self._ass_time())
+        if image is not None:
+            self._ass_images.image = image
+            self._ass_serial += 1
+            self.rootObject().setProperty("assSource", f"image://ass/{self._ass_serial}")
+
     def set_subtitle_style(self, size: str, background: bool):
         self.rootObject().setProperty("subtitleScale", SUBTITLE_SCALES.get(size, 1.0))
         self.rootObject().setProperty("subtitleBackground", background)
 
-    def set_enhancement(self, sharpness: int, deband: bool, anime: bool = False):
-        """Улучшение картинки: резкость 0…100 % (0 — выкл), дебандинг и режим для аниме"""
-        self.rootObject().setProperty("sharpness", sharpness / 100 if sharpness > 0 else -1.0)
-        self.rootObject().setProperty("deband", deband)
-        self.rootObject().setProperty("anime", anime)
+    def set_enhancement(self, sharpness: int, deband: bool, anime: bool = False, fsr: bool = False,
+                        grade=(0, 0, 0, 0)):
+        """Улучшение картинки: резкость 0…100 % (0 — выкл), дебандинг, режим для аниме,
+        увеличение AMD FSR и цвет (яркость, контраст, насыщенность, гамма: −50…50)"""
+        root = self.rootObject()
+        root.setProperty("sharpness", sharpness / 100 if sharpness > 0 else -1.0)
+        root.setProperty("deband", deband)
+        root.setProperty("anime", anime)
+        root.setProperty("fsr", fsr)
+        root.setProperty("grade", QVector4D(*(v / 50 for v in grade)))
 
     def show_next_episode(self, title: str, heading: str, watch: str, cancel: str):
         root = self.rootObject()

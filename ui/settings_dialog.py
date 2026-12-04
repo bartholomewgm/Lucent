@@ -94,16 +94,19 @@ class ToggleSwitch(QAbstractButton):
 
 
 class PercentSlider(QWidget):
-    """Ползунок 0…100 % с подписью справа («Выкл» на нуле). Значение меняется сразу,
-    пока тянут, — результат видно на видео. Колесо мыши не трогает: окно настроек прокручивается"""
+    """Ползунок с подписью справа. Обычный — 0…100 % («Выкл» на нуле); с minimum < 0 —
+    от минуса до плюса с нулём посередине (заливка — от центра, двойной клик — снова 0).
+    Значение меняется сразу, пока тянут, — результат видно на видео.
+    Колесо мыши не трогает: окно настроек прокручивается"""
 
     changed = pyqtSignal(int)
     TRACK_WIDTH = 150
     KNOB = 18
 
-    def __init__(self, value: int = 0):
+    def __init__(self, value: int = 0, minimum: int = 0, maximum: int = 100):
         super().__init__()
-        self._value = max(0, min(100, int(value)))
+        self._min, self._max = minimum, maximum
+        self._value = max(minimum, min(maximum, int(value)))
         self.setFixedHeight(28)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
@@ -119,7 +122,7 @@ class PercentSlider(QWidget):
         return self._value
 
     def set_value(self, value: int):
-        value = max(0, min(100, int(round(value))))
+        value = max(self._min, min(self._max, int(round(value))))
         if value != self._value:
             self._value = value
             self._update_label()
@@ -130,7 +133,14 @@ class PercentSlider(QWidget):
         self._update_label()
 
     def _update_label(self):
-        self.label.setText(tr("Выкл") if self._value == 0 else f"{self._value}%")
+        if self._min < 0:
+            self.label.setText(f"{self._value:+d}" if self._value else "0")
+        else:
+            self.label.setText(tr("Выкл") if self._value == 0 else f"{self._value}%")
+
+    def mouseDoubleClickEvent(self, event):
+        if self._min < 0:
+            self.set_value(0)  # двойной клик — сбросить
 
     def resizeEvent(self, event):
         self.label.setGeometry(self.TRACK_WIDTH + 8, 0, self.label.width(), self.height())
@@ -141,7 +151,11 @@ class PercentSlider(QWidget):
 
     def _value_at(self, x: float) -> int:
         track = self._track()
-        return round((x - track.left()) / track.width() * 100)
+        return round(self._min + (x - track.left()) / track.width() * (self._max - self._min))
+
+    def _x_of(self, value: int) -> float:
+        track = self._track()
+        return track.left() + track.width() * (value - self._min) / (self._max - self._min)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -168,10 +182,11 @@ class PercentSlider(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(T.color("toggle_off"))
         p.drawRoundedRect(track, 2, 2)
-        x = track.left() + track.width() * self._value / 100
-        if self._value > 0:
+        x = self._x_of(self._value)
+        if self._value != 0:
+            zero = self._x_of(max(self._min, 0))  # заливка — от нуля: у ±-ползунка от центра
             p.setBrush(T.color("accent"))
-            p.drawRoundedRect(QRectF(track.left(), track.top(), x - track.left(), track.height()), 2, 2)
+            p.drawRoundedRect(QRectF(min(zero, x), track.top(), abs(x - zero), track.height()), 2, 2)
         knob = QRectF(x - self.KNOB / 2, self.height() / 2 - self.KNOB / 2, self.KNOB, self.KNOB)
         p.setBrush(QColor(0, 0, 0, 40))  # мягкая тень
         p.drawEllipse(knob.translated(0, 1))
@@ -492,9 +507,22 @@ class SettingsDialog(QDialog):
         self._row(card, "FidelityFX CAS", sharpness, "Резкость без ореолов вокруг краёв")
         self._row(card, "Debanding", self._toggle("deband"),
                   "Сглаживает ступеньки на небе и в тёмных сценах")
+        self._row(card, "AMD FSR", self._toggle("fsr"),
+                  "Чёткое увеличение видео меньше экрана")
         self._row(card, "Anime4K", self._segmented(
             "anime4k_mode", [("Выкл", "off"), ("Авто", "auto"), ("Всегда", "always")]),
             "Нейросеть для аниме. «Авто» — сама решит")
+
+        card = self._section(layout, "Цвет")
+        for key, title in (("color_brightness", "Яркость"), ("color_contrast", "Контраст"),
+                           ("color_saturation", "Насыщенность"), ("color_gamma", "Гамма")):
+            slider = PercentSlider(self.settings.get(key), -50, 50)
+            slider.changed.connect(lambda value, k=key: self.settings.set(k, value))
+            self._row(card, title, slider)
+        hint = QLabel()
+        bind(hint, "setText", "Двойной клик по ползунку — сбросить")
+        hint.setObjectName("hint")
+        card.addWidget(hint)
 
         card = self._section(layout, "Субтитры")
         self._row(card, "Размер текста", self._segmented(
@@ -525,6 +553,10 @@ class SettingsDialog(QDialog):
         startup.setEnabled(autostart.is_supported())
         self._row(card, "Запускать вместе с Windows", startup,
                   "Lucent откроется при входе в систему")
+        from core.discord_presence import DiscordPresence
+        if DiscordPresence().available:
+            self._row(card, "Discord", self._toggle("discord_presence"),
+                      "Показывать в профиле, что смотрю: название и серию")
 
         buttons = QWidget()
         buttons_layout = QHBoxLayout(buttons)

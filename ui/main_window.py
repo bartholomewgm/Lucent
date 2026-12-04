@@ -53,6 +53,10 @@ from core.version import RELEASES_URL
 from ui.glass import make_glass_menu
 from core.ambient import AmbientColors
 from core.anime_detect import AnimeDetector
+from core.discord_presence import DiscordPresence
+from core.libass import AssRenderer
+
+COLOR_KEYS = ("color_brightness", "color_contrast", "color_saturation", "color_gamma")
 
 
 # Windows 11 рисует вокруг окна рамку в 1 px — даже в полноэкранном режиме
@@ -162,6 +166,10 @@ class MainWindow(QMainWindow):
         self.player.set_video_output(self.video_container.video_output)
         self.ambient = AmbientColors(self.player.video_sink(), self)
         self.anime_detector = AnimeDetector(self)  # Anime4K «Авто»: аниме или нет
+        self._ass = None                            # субтитры ASS через libass (core/libass.py)
+        self.presence = DiscordPresence()           # статус в Discord (если включён в настройках)
+        self.presence.set_enabled(self.settings.get("discord_presence"))
+        self._presence_position = 0
         self.mini = None           # мини-плеер создаётся при первом открытии
         self._mini_active = False
         self.video_container.double_clicked.connect(self.toggle_fullscreen)
@@ -301,6 +309,7 @@ class MainWindow(QMainWindow):
         fs.subtitle_button.clicked.connect(lambda: self._show_subtitle_menu(fs.subtitle_button))
         self.video_container.embedded_subtitle.connect(self.subtitles.on_embedded_text)
         self.subtitles.text_changed.connect(self._show_subtitle_text)
+        self.subtitles.ass_changed.connect(self._on_ass_changed)
         self.subtitles.message.connect(self._show_video_message)
         # Звуковые дорожки: кнопка видна, только когда их больше одной
         self.controls.audio_button.clicked.connect(lambda: self._show_audio_menu(self.controls.audio_button))
@@ -405,8 +414,11 @@ class MainWindow(QMainWindow):
             self.apply_theme(value)
         elif key == "language":
             self.apply_language(value)
-        elif key in ("subtitle_size", "subtitle_background", "sharpness_level", "deband"):
+        elif key in ("subtitle_size", "subtitle_background", "sharpness_level", "deband", "fsr", *COLOR_KEYS):
             self._apply_subtitle_style()
+        elif key == "discord_presence":
+            self.presence.set_enabled(value)
+            self._update_presence()
         elif key in ("anime4k_mode", "anime4k_series"):
             self._start_anime_detection()
         elif key == "ambient_background":
@@ -675,7 +687,31 @@ class MainWindow(QMainWindow):
         for frame in self._video_frames():
             frame.set_subtitle_style(self.settings.get("subtitle_size"), self.settings.get("subtitle_background"))
             frame.set_enhancement(self.settings.get("sharpness_level"), self.settings.get("deband"),
-                                  self._anime_wanted())
+                                  self._anime_wanted(), self.settings.get("fsr"),
+                                  tuple(self.settings.get(k) for k in COLOR_KEYS))
+        self._apply_ass()
+
+    # --- Субтитры ASS через libass: рисует то окно, где сейчас видео (главное или мини) ---
+
+    def _on_ass_changed(self, path):
+        if self._ass is not None:
+            self._ass.close()
+        self._ass = None
+        if path is not None:
+            try:
+                self._ass = AssRenderer(path)
+            except (OSError, ValueError) as error:
+                logs.log.warning("libass: %s", error)
+                self.subtitles.libass_failed(path)  # тогда — простым текстом
+        self._apply_ass()
+
+    def _apply_ass(self):
+        active = self.mini.video if (self._mini_active and self.mini) else self.video_container
+        for frame in self._video_frames():
+            frame.set_ass(self._ass if frame is active else None, self._ass_time)
+
+    def _ass_time(self) -> int:
+        return self.player.get_position() - self.subtitles.delay_ms
 
     # --- Anime4K: Выкл / Авто / Всегда; выбор для сериала в меню видео главнее ---
 
@@ -931,6 +967,7 @@ class MainWindow(QMainWindow):
         self.mini.open_at(self.settings.get("mini_x"), self.settings.get("mini_y"), self.settings.get("mini_width"))
         self.showMinimized()
         self._mini_active = True
+        self._apply_ass()  # субтитры ASS — теперь в мини-плеере
 
     def exit_mini(self):
         if not self._mini_active:
@@ -941,6 +978,7 @@ class MainWindow(QMainWindow):
         self._switch_video_output(self.video_container)
         self.showMaximized() if self._main_was_maximized else self.showNormal()
         self.activateWindow()
+        self._apply_ass()
 
     def _save_mini_place(self):
         self.settings.set("mini_x", self.mini.x())
@@ -1335,6 +1373,19 @@ class MainWindow(QMainWindow):
             self.player.set_speed(speed)
         except ValueError:
             pass
+        self._update_presence()
+
+    def _update_presence(self):
+        """Discord: что сейчас смотрим (поток в core/discord_presence.py сам решает, когда отправить)"""
+        if not self.presence.available or not self.settings.get("discord_presence"):
+            return
+        if not self.current_file_path:
+            self.presence.clear()
+            return
+        self.presence.show(self.current_file_path, self.player.is_playing(), self.player.get_position(),
+                           self.player.duration(), self.player.player.playbackRate(),
+                           {"episode": tr("Серия {}"), "season_episode": tr("Сезон {}, серия {}"),
+                            "paused": tr("Пауза")})
 
     def update_position(self, position: int):
         if self._awaiting_start and position > 0 and self.player.is_playing():
@@ -1348,6 +1399,10 @@ class MainWindow(QMainWindow):
         self.fs_controls.set_position(position)
         if self.mini:
             self.mini.set_position(position)
+        # Перемотка — в Discord новое «осталось»
+        if abs(position - self._presence_position) > 3000:
+            self._update_presence()
+        self._presence_position = position
 
     def update_duration(self, duration: int):
         self.controls.position_slider.setRange(0, max(duration, 0))
@@ -1357,6 +1412,7 @@ class MainWindow(QMainWindow):
         if self.current_file_path and duration > 0:
             self.controls.update_track_info(self.current_file_path, duration)
             self._apply_pending_position()
+            self._update_presence()
 
     def _apply_pending_position(self):
         """Перейти к месту остановки. Длительность приходит, пока файл ещё
@@ -1379,6 +1435,7 @@ class MainWindow(QMainWindow):
                                            else media_controls.STATUS_PAUSED)
         else:
             self.media_controls.set_status(media_controls.STATUS_CLOSED)
+        self._update_presence()
 
     def _on_media_button(self, button: int):
         """Медиакнопка клавиатуры/наушников или кнопка во всплывающей панели Windows"""
@@ -1412,6 +1469,7 @@ class MainWindow(QMainWindow):
         self._save_progress()
 
     def closeEvent(self, event):
+        self.presence.clear()
         if self._mini_active:
             self._save_mini_place()
         if self.mini:

@@ -47,6 +47,12 @@ class Settings(QObject):
         "deband": False,             # сглаживать полосы на градиентах
         "settings_width": 0,         # размер окна настроек (0 — по умолчанию)
         "settings_height": 0,
+        "discord_presence": False,   # показывать в Discord, что смотрю (core/discord_presence.py)
+        "fsr": False,                # AMD FSR — увеличение видео меньше экрана (ui/shaders/enhance.frag)
+        "color_brightness": 0,       # цвет: −50…50, 0 — как есть
+        "color_contrast": 0,
+        "color_saturation": 0,
+        "color_gamma": 0,
         "anime4k_mode": "off",       # off | auto | always — Anime4K (ui/Anime4K.qml, core/anime_detect.py)
         "anime4k_series": [],        # выбор в меню видео: "on:<сериал>" / "off:<сериал>" (series_key)
     }
