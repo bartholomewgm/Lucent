@@ -8,17 +8,25 @@
 показывает его VideoFrame поверх картинки, со своим размером и подложкой.
 Файлы .ass/.ssa, если есть libass (core/libass.py), рисуются ею как задумано — со
 шрифтами, положением и анимацией: тогда вместо текста — сигнал ass_changed(путь).
+Встроенные в MKV дорожки ASS тоже: core/mkv_subs.py достаёт их в фоне в файл .ass
+(со шрифтами из вложений), а пока он готовится — простой текст от Qt.
 """
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
-from core import libass
+from core import libass, mkv_subs
 from core.i18n import tr
 from core.subtitles import SubtitleFile, find_sidecar_subtitles, language_of, to_styled_text
 from core.media_formats import is_url
 from core.tracks import track_info
 
 EMBEDDED, FILE = "embedded", "file"
+
+
+def _signs_only(label: str) -> bool:
+    """Дорожка только с надписями (вывески, титры песен) — не для всего диалога"""
+    low = label.lower()
+    return any(word in low for word in ("sign", "надпис", "напис", "forced", "форс"))
 
 
 class SubtitleTracks(QObject):
@@ -42,11 +50,14 @@ class SubtitleTracks(QObject):
         self._timer = QTimer(self)
         self._timer.setInterval(self.TICK_MS)
         self._timer.timeout.connect(self._update_file_text)
+        self._extractor = mkv_subs.MkvAssExtractor(self)
+        self._extractor.ready.connect(self._on_mkv_ass_ready)
         self._reset()
 
     def _reset(self):
         self.video = None
         self._embedded = []   # [(номер дорожки Qt, подпись, язык)]
+        self._mkv = []        # дорожки субтитров MKV по порядку (для ASS через libass)
         self._files = []      # [SubtitleFile]
         self.active = None    # (EMBEDDED, номер) | (FILE, номер в _files) | None
         self._default_done = False
@@ -54,6 +65,8 @@ class SubtitleTracks(QObject):
         self.delay_ms = 0
         self._text = ""
         self._timer.stop()
+        if hasattr(self, "_extractor"):
+            self._extractor.cancel()
         self._set_ass(None)
 
     # ----- видео -----
@@ -66,6 +79,8 @@ class SubtitleTracks(QObject):
         self._reset()
         self.video = path
         self._remembered = remembered
+        if not is_url(path) and str(path).lower().endswith((".mkv", ".mka", ".mk3d", ".webm")):
+            self._mkv = mkv_subs.subtitle_tracks(path)  # только заголовок файла — быстро
         if self._settings.get("subtitle_autoload") and not is_url(path):
             for sub_path in find_sidecar_subtitles(path):
                 try:
@@ -139,7 +154,8 @@ class SubtitleTracks(QObject):
             for i, sub in enumerate(self._files):
                 if language_of(sub.path) == wanted:
                     return self.select((FILE, i), remember=False)
-            for index, _label, code in self._embedded:
+            # Дорожку «только надписи» (signs) — лишь если другой на этом языке нет
+            for index, _label, code in sorted(self._embedded, key=lambda t: _signs_only(t[1])):
                 if code == wanted:
                     return self.select((EMBEDDED, index), remember=False)
         if self._files:
@@ -163,6 +179,11 @@ class SubtitleTracks(QObject):
         path = self._files[key[1]].path if key and key[0] == FILE else None
         use_libass = path is not None and libass.is_ass(path) and libass.available() and not self._ass_failed(path)
         self._set_ass(path if use_libass else None)
+        self._extractor.cancel()
+        mkv = self._mkv_ass_track(key)
+        if mkv is not None:
+            # Пока libass-версия готовится — простой текст от Qt; из кэша она будет почти сразу
+            self._extractor.start((self.video, key), self.video, mkv.number)
         if key and key[0] == FILE and not use_libass:
             self._timer.start()
         else:
@@ -215,7 +236,7 @@ class SubtitleTracks(QObject):
 
     def change_delay(self, step_ms: int):
         """Субтитры раньше (минус) или позже (плюс), как G/H в VLC"""
-        if self.active and self.active[0] == EMBEDDED:
+        if self.active and self.active[0] == EMBEDDED and self._ass_path is None:
             self.message.emit(tr("Сдвиг по времени — только для субтитров из файла"))
             return
         if not self.active:
@@ -229,7 +250,7 @@ class SubtitleTracks(QObject):
 
     def on_embedded_text(self, text: str):
         """Текст встроенной дорожки от VideoFrame (Qt его сам не рисует — см. там)"""
-        if self.active and self.active[0] == EMBEDDED:
+        if self.active and self.active[0] == EMBEDDED and self._ass_path is None:
             self._set_text(to_styled_text(text))
 
     # Скачок позиции больше этого (или назад) — перемотка. Обычно позиция приходит
@@ -261,8 +282,30 @@ class SubtitleTracks(QObject):
     def libass_failed(self, path):
         """libass не прочитала файл — показать его по-старому, текстом"""
         self._ass_broken.add(str(path))
-        if self.active and self.active[0] == FILE:
+        if self.active:
             self.select(self.active, remember=False)
+
+    def _mkv_ass_track(self, key):
+        """Дорожка ASS из MKV для встроенной дорожки Qt key — если её нарисует libass"""
+        if not (key and key[0] == EMBEDDED and libass.available()) or not 0 <= key[1] < len(self._mkv):
+            return None
+        track = self._mkv[key[1]]  # порядок дорожек у Qt (ffmpeg) — как в файле
+        if not track.is_ass or self._ass_failed(mkv_subs.cache_path(self.video, track.number)):
+            return None
+        return track
+
+    def _on_mkv_ass_ready(self, key, path: str):
+        if not path or key != (self.video, self.active):
+            return  # не вышло (останется простой текст) или уже выбрали другое
+        self._qp.setActiveSubtitleTrack(-1)  # дальше рисует libass, текст Qt не нужен
+        self._set_text("")
+        self._set_ass(path)
+        self.tracks_changed.emit()
+
+    @property
+    def styled(self) -> bool:
+        """Субтитры рисует libass (со шрифтами и оформлением), а не простым текстом"""
+        return self._ass_path is not None
 
     @property
     def ass_path(self):

@@ -54,6 +54,20 @@ def _write_subtitles():
     (MEDIA / "ru1251.srt").write_text("\n".join(ru).replace("Русская", "Кириллица 1251"), encoding="cp1251")
     (MEDIA / "styled.ass").write_text(ass, encoding="utf-8")
     (MEDIA / "sub.vtt").write_text("\n".join(vtt), encoding="utf-8")
+    # Для MKV с оформленными субтитрами (core/mkv_subs.py): стили, \pos, шрифт из вложения
+    styles = ("[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\n"
+              "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, "
+              "Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+              "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+              "Style: Default,Inter,40,&H0000E1FF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,3,0,2,10,10,20,1\n"
+              "Style: Sign,Inter,28,&H00FFFFFF,&H000000FF,&H00800000,&H00000000,-1,0,0,0,100,100,0,0,1,2,0,8,10,10,10,1\n"
+              "\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
+    dialogue = styles + "".join(
+        f"Dialogue: 0,0:00:{i * 2:02}.00,0:00:{i * 2 + 1:02}.50,Default,,0,0,0,,Диалог {i}\n" for i in range(1, DURATION // 2))
+    dialogue += "Dialogue: 1,0:00:00.50,0:00:39.00,Sign,,0,0,0,,{\\pos(320,40)}Вывеска\n"
+    signs = styles + "Dialogue: 0,0:00:01.00,0:00:39.00,Sign,,0,0,0,,{\\pos(320,300)}Только надпись\n"
+    (MEDIA / "dialogue.ass").write_text(dialogue, encoding="utf-8")
+    (MEDIA / "signs.ass").write_text(signs, encoding="utf-8")
 
 
 CHAPTERS_META = """;FFMETADATA1
@@ -84,7 +98,7 @@ def ensure_media() -> Path:
     """Создать недостающие тестовые файлы (уже созданные не трогаем); вернуть папку с ними"""
     MEDIA.mkdir(exist_ok=True)
     wanted = ("plain.mp4", "embedded.mkv", "multiaudio.mkv", "chapters.mkv", "chapters.mp4", "stream.mp4",
-              "gradient.mp4", "anime.mp4", "textured.mp4", "dub_880.mka", "dub_660.ac3", "japanese.mkv")
+              "gradient.mp4", "anime.mp4", "textured.mp4", "dub_880.mka", "dub_660.ac3", "japanese.mkv", "styled.mkv")
     if all((MEDIA / name).exists() for name in wanted):
         return MEDIA
     ffmpeg = find_ffmpeg()
@@ -135,6 +149,15 @@ def ensure_media() -> Path:
     run("japanese.mkv", "-i", "textured.mp4", "-f", "lavfi", "-i", f"sine=frequency=500:duration={DURATION}",
         "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-t", "20",
         "-metadata:s:a:0", "language=jpn")
+    # Встроенные ASS: «Надписи» (signs), английские srt, «Диалоги» со стилями; шрифт Inter Bold — вложением
+    font = Path(__file__).resolve().parent.parent / "resources" / "fonts" / "Inter-Bold.ttf"
+    run("styled.mkv", "-i", "plain.mp4", "-i", "signs.ass", "-i", "en.srt", "-i", "dialogue.ass",
+        "-attach", str(font), "-metadata:s:t", "mimetype=application/x-truetype-font",
+        "-map", "0:v", "-map", "0:a", "-map", "1", "-map", "2", "-map", "3",
+        "-c:v", "copy", "-c:a", "copy", "-c:s:0", "ass", "-c:s:1", "srt", "-c:s:2", "ass",
+        "-metadata:s:s:0", "language=rus", "-metadata:s:s:0", "title=Надписи",
+        "-metadata:s:s:1", "language=eng",
+        "-metadata:s:s:2", "language=rus", "-metadata:s:s:2", "title=Диалоги")
     return MEDIA
 
 

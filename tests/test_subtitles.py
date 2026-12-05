@@ -49,8 +49,15 @@ wait_for(lambda: qp.position() > 5750, 4000)
 R.check("Конец реплики — текст пропал", shown() == "", repr(shown()))
 qp.setPosition(10100); wait(500); qp.setPosition(11550); wait(250)
 R.check("Перемотка в паузу между репликами — текст пропал", shown() == "", repr(shown()))
+# Встроенную дорожку ASS рисует libass (core/mkv_subs.py); без libass — простой текст от Qt
+import core.libass as libass_module  # noqa: E402
+real_available = libass_module.available
+libass_module.available = lambda: False
 st.select(("embedded", 2)); qp.setPosition(7900); wait(800)
-R.check("Дорожка ASS: жирный и перенос", shown().startswith("<b>ASS реплика"), repr(shown()))
+R.check("Дорожка ASS без libass: жирный и перенос", shown().startswith("<b>ASS реплика"), repr(shown()))
+libass_module.available = real_available
+st.select(("embedded", 2))
+R.check("Дорожка ASS с libass — рисует она, текста Qt нет", wait_for(lambda: st.styled, 6000) and shown() == "")
 st.cycle(); wait(200)
 R.check("C — по кругу до «Выкл»", st.active is None and shown() == "")
 R.check("Выключение запомнено", w.settings.get("subtitles_enabled") is False)

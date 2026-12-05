@@ -66,6 +66,7 @@ def _load():
         "ass_library_init": (c_void_p, []),
         "ass_library_done": (None, [c_void_p]),
         "ass_set_extract_fonts": (None, [c_void_p, c_int]),
+        "ass_add_font": (None, [c_void_p, c_char_p, c_char_p, c_int]),
         "ass_set_message_cb": (None, [c_void_p, _MESSAGE_CB, c_void_p]),
         "ass_renderer_init": (c_void_p, [c_void_p]),
         "ass_renderer_done": (None, [c_void_p]),
@@ -103,6 +104,7 @@ class AssRenderer:
         self._library = lib.ass_library_init()
         lib.ass_set_message_cb(self._library, _quiet, None)
         lib.ass_set_extract_fonts(self._library, 1)  # шрифты, вшитые в сам .ass
+        self.fonts = self._add_fonts(self.path.with_suffix(".fonts"))
         self._renderer = lib.ass_renderer_init(self._library)
         lib.ass_set_fonts(self._renderer, None, b"Arial", FONTPROVIDER_DIRECTWRITE, None, 1)
         data = read_text(path).encode("utf-8")  # кодировку угадывает core/subtitles (cp1251 и т. п.)
@@ -112,6 +114,19 @@ class AssRenderer:
             raise ValueError(f"libass не прочитала {path}")
         self._size = (0, 0)
         self._force = True
+
+    def _add_fonts(self, folder: Path) -> int:
+        """Шрифты из папки <файл>.fonts (вложения MKV, см. core/mkv_subs.py); libass копирует данные"""
+        count = 0
+        if folder.is_dir():
+            for font in sorted(folder.iterdir()):
+                try:
+                    data = font.read_bytes()
+                except OSError:
+                    continue
+                self._lib.ass_add_font(self._library, font.name.encode("utf-8"), data, len(data))
+                count += 1
+        return count
 
     def set_size(self, width: int, height: int, video_width: int = 0, video_height: int = 0):
         """Размер картинки на экране (в пикселях экрана) и самого видео — для пропорций"""

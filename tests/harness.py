@@ -29,6 +29,8 @@ QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(TMP
 QSettings(QSettings.Format.IniFormat, QSettings.Scope.UserScope, "Lucent", "Lucent").setValue("check_updates", False)
 import core.history as history  # noqa: E402
 history._DB_PATH = TMP / "history.db"
+import core.mkv_subs as mkv_subs  # noqa: E402
+mkv_subs.CACHE_DIR = TMP / "subs-cache"  # субтитры из MKV — не в общий %TEMP%\Lucent-subs
 
 ERRORS, BOXES, QT_WARNINGS = [], [], []
 sys.excepthook = lambda kind, value, tb: ERRORS.append("".join(traceback.format_exception(kind, value, tb)))
