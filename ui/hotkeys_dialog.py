@@ -6,8 +6,7 @@ Esc — отмена, правый щелчок — убрать клавишу.
 и сразу работают — главное окно пересоздаёт клавиши по сигналу настроек.
 """
 
-from PyQt6.QtCore import QKeyCombination, Qt, pyqtSignal
-from PyQt6.QtGui import QKeySequence
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (QDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
                              QVBoxLayout, QWidget)
 
@@ -94,10 +93,7 @@ class KeyButton(QPushButton):
         if key == Qt.Key.Key_Escape and not event.modifiers():
             self.stop_capture()
             return
-        mods = event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
-                                    | Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier)
-        text = hotkeys.normalize(QKeySequence(QKeyCombination(mods, key)).toString(
-            QKeySequence.SequenceFormat.PortableText))
+        text = hotkeys.from_event(event)  # по месту клавиши: в русской раскладке K — это K, не «Л»
         self.stop_capture()
         if text and text not in hotkeys.RESERVED:
             self.captured.emit(text)

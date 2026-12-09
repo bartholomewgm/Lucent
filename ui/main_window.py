@@ -1082,9 +1082,11 @@ class MainWindow(QMainWindow):
                 QTimer.singleShot(0, self.exit_mini)
 
     def keyPressEvent(self, event):
-        pressed = QKeySequence(event.keyCombination()).toString(QKeySequence.SequenceFormat.PortableText)
-        if pressed in hotkeys.keys("fullscreen"):
-            self.toggle_fullscreen()
+        # Сюда доходят клавиши, на которые не сработал QShortcut: в русской раскладке «Х» вместо [,
+        # «!» вместо Shift+1 — ищем действие по месту клавиши
+        action = hotkeys.action_for(hotkeys.from_event(event))
+        if action:
+            self._hotkey_actions[action]()
         elif event.key() == Qt.Key.Key_Escape and self.video_fullscreen:
             self.toggle_fullscreen()
         else:

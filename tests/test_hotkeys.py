@@ -108,6 +108,55 @@ R.check("Сброс — всё по умолчанию", w.settings.get("hotkeys
         and dialog.buttons["mute"][0].text() == "M")
 dialog.accept(); wait(100)
 
+R.section("Русская раскладка — настоящие нажатия")
+# Клавиши — по месту на клавиатуре: в русской раскладке K приходит как «Л», [ — как «Х»,
+# Shift+1 — как «!»; раньше окно записывало «Л»/«Shift+!», а [ и ] (скорость) не работали вовсе
+import ctypes  # noqa: E402
+u32 = ctypes.windll.user32
+u32.LoadKeyboardLayoutW.restype = ctypes.c_void_p
+u32.ActivateKeyboardLayout.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+u32.ActivateKeyboardLayout(u32.LoadKeyboardLayoutW("00000419", 0), 0)
+
+
+def real_press(vk, mod=None, target=None):
+    target = target or w
+    u32.SetForegroundWindow(int(target.winId())); wait(150)
+    if mod:
+        u32.keybd_event(mod, 0, 0, 0)
+    u32.keybd_event(vk, 0, 0, 0); u32.keybd_event(vk, 0, 2, 0)
+    if mod:
+        u32.keybd_event(mod, 0, 2, 0)
+    wait(300)
+
+
+try:
+    dialog = HotkeysDialog(w.settings, w)
+    dialog.show(); wait(300)
+    button = dialog.buttons["snapshot"][0]
+    button.click(); wait(100)
+    real_press(0x31, 0x10, dialog)  # Shift+1
+    R.check("Окно записывает Shift+1, а не «Shift+!»", hotkeys.keys("snapshot") == ["Shift+1"],
+            hotkeys.keys("snapshot"))
+    button = dialog.buttons["mute"][0]
+    button.click(); wait(100)
+    real_press(0x4B, None, dialog)  # K
+    R.check("…и K, а не «Л»", hotkeys.keys("mute") == ["K"], hotkeys.keys("mute"))
+    dialog.reset_all(); dialog.accept(); wait(200)
+
+    w.settings.set("hotkeys", ["mute=Shift+1"]); wait(200)
+    muted = w.controls._muted
+    real_press(0x31, 0x10)
+    R.check("Shift+1 срабатывает в русской раскладке", w.controls._muted != muted)
+    real_press(0x31, 0x10)
+    w.controls.reset_speed(); wait(100)
+    real_press(0xDD)  # ]
+    R.check("] (быстрее) срабатывает в русской раскладке", abs(w.player.player.playbackRate() - 1.0) > 0.01,
+            w.player.player.playbackRate())
+    w.controls.reset_speed()
+    w.settings.set("hotkeys", [])
+finally:
+    u32.ActivateKeyboardLayout(u32.LoadKeyboardLayoutW("00000409", 0), 0)
+
 R.section("Мини-плеер")
 w.settings.set("hotkeys", ["mute=X"])
 w.enter_mini(); wait(800)

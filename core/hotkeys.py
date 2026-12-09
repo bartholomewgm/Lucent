@@ -12,6 +12,7 @@ key_filter() подменяет её на текущую (подключён к 
 
 import re
 
+from PyQt6.QtCore import QKeyCombination, Qt
 from PyQt6.QtGui import QKeySequence
 
 # (id, название — ключ перевода, клавиши по умолчанию)
@@ -64,6 +65,31 @@ def normalize(key: str) -> str:
     if sequence.count() != 1:  # только одно сочетание, не цепочка «Ctrl+K, Ctrl+C»
         return ""
     return sequence.toString(QKeySequence.SequenceFormat.PortableText)
+
+
+# Клавиши-символы по их месту на клавиатуре (виртуальный код Windows → латинская клавиша):
+# в русской раскладке K приходит как «Л», [ — как «Х», а Shift+1 — как «!»
+_OEM_KEYS = {0xBA: ";", 0xBB: "=", 0xBC: ",", 0xBD: "-", 0xBE: ".", 0xBF: "/", 0xC0: "`",
+             0xDB: "[", 0xDC: "\\", 0xDD: "]", 0xDE: "'"}
+_MODIFIERS = (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+              | Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier)
+
+
+def from_event(event) -> str:
+    """Нажатая клавиша в переносимом виде, независимо от раскладки и Shift: «K», «Shift+1», «Ctrl+[»"""
+    key = event.key()
+    vk = event.nativeVirtualKey()
+    if 0x41 <= vk <= 0x5A or 0x30 <= vk <= 0x39:  # A–Z, 0–9
+        key = vk
+    elif vk in _OEM_KEYS:
+        key = QKeySequence(_OEM_KEYS[vk])[0].key()
+    combination = QKeyCombination(event.modifiers() & _MODIFIERS, Qt.Key(key))
+    return normalize(QKeySequence(combination).toString(QKeySequence.SequenceFormat.PortableText))
+
+
+def action_for(key: str):
+    """Действие, которому назначена клавиша (или None)"""
+    return owner(key) if key else None
 
 
 def display(key: str) -> str:
