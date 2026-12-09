@@ -103,6 +103,7 @@ class ExternalAudio(QObject):
         self.output = QAudioOutput(self)
         self.player.setAudioOutput(self.output)
         self.path = None
+        self._loaded = False  # файл озвучки загрузился и уже поставлен на место видео
         self._last_main = 0
         self._timer = QTimer(self)
         self._timer.setInterval(250)
@@ -122,6 +123,7 @@ class ExternalAudio(QObject):
         if path == self.path:
             return
         self.path = path
+        self._loaded = False
         if path is None:
             self._timer.stop()
             self.player.stop()
@@ -135,7 +137,10 @@ class ExternalAudio(QObject):
 
     def _on_status(self, status):
         S = QMediaPlayer.MediaStatus
-        if status in (S.LoadedMedia, S.BufferedMedia) and self.active:
+        # Только при первой загрузке: после каждой перемотки Qt снова сообщает Loaded/Buffered,
+        # и перемотка отсюда давала петлю — сотни перемоток в секунду, звук «рябил»
+        if status in (S.LoadedMedia, S.BufferedMedia) and self.active and not self._loaded:
+            self._loaded = True
             # До загрузки setPosition не действует — ставим на место видео сейчас
             self.player.setPosition(self._main.position())
             self._follow_state(self._main.playbackState())

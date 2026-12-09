@@ -51,6 +51,14 @@ R.check("Озвучка играет", ext.player.isPlaying())
 R.check("Звук видео заглушён, громкость — у озвучки",
         w.player.audio.volume() == 0 and abs(ext.output.volume() - 0.6) < 0.01, (w.player.audio.volume(), ext.output.volume()))
 R.check("Идёт вместе с видео", abs(ext.drift()) < 200, ext.drift())
+# Озвучку не перематывают без нужды: раньше каждая перемотка давала новое «Loaded/Buffered»,
+# а на него — снова перемотка: сотни в секунду, звук «рябил»
+seeks = []
+real_seek = ext.player.setPosition
+ext.player.setPosition = lambda pos: (seeks.append(pos), real_seek(pos))
+wait(3000)
+del ext.player.setPosition
+R.check("За 3 с игры — без лишних перемоток звука", len(seeks) <= 2, len(seeks))
 w.player.set_position(20000)
 wait(700)
 R.check("Перемотка — звук там же", abs(ext.drift()) < 250, ext.drift())

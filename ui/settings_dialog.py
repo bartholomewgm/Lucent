@@ -607,6 +607,9 @@ class SettingsDialog(QDialog):
                   "В конце серии сериала — следующая через 5 секунд")
         self._row(card, "Пауза по клику на видео", self._toggle("click_to_pause"),
                   "Двойной клик — полный экран, колесо мыши — громкость")
+        self.hotkeys_button = self._pill("Настроить…", self.open_hotkeys)
+        self._row(card, "Горячие клавиши", self.hotkeys_button,
+                  "Свои клавиши для паузы, перемотки, субтитров и остального")
 
         card = self._section(layout, "Звук")
         self._row(card, "Запоминать громкость", self._toggle("remember_volume"),
@@ -716,6 +719,11 @@ class SettingsDialog(QDialog):
             for widget in self.findChildren(QWidget):
                 widget.update()
             self.update()
+
+    def open_hotkeys(self):
+        from ui.hotkeys_dialog import HotkeysDialog
+        dialog = HotkeysDialog(self.settings, self)
+        dialog.exec()
 
     def _subtitle_style_rows(self, card):
         """Вид субтитров: размер, цвет, жирный, подложка, обводка, высота — и сброс всего этого"""

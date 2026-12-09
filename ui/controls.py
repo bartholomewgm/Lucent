@@ -518,8 +518,10 @@ class ControlsWidget(GlassPanel):
         bind(self.audio_button, "setToolTip", "Звуковая дорожка (B)")
         self.audio_button.hide()
 
+        # Субтитры — в меню «⋯» (и клавиша C): отдельной кнопки на панели нет
         self.subtitle_button = make_icon_btn(Icons.SUBTITLES, 36)
         bind(self.subtitle_button, "setToolTip", "Субтитры (C)")
+        self.subtitle_button.hide()
 
         self.mute_button = make_icon_btn(Icons.VOLUME, 36)
         bind(self.mute_button, "setToolTip", "Без звука (M)")
@@ -541,7 +543,7 @@ class ControlsWidget(GlassPanel):
         # Редкое (формат, скорость, звуковые дорожки) — в меню «⋯»: панель не перегружена.
         # Скорость видна отметкой, только когда она не обычная
         self.more_button = make_icon_btn(Icons.MORE, 36)
-        bind(self.more_button, "setToolTip", "Ещё: скорость, формат, звук")
+        bind(self.more_button, "setToolTip", "Ещё: скорость, формат, звук, субтитры")
         self.aspect_button.hide()
         # Место под отметку скорости занято всегда: появилась — кнопки в центре не сдвигаются
         policy = self.speed_button.sizePolicy()
@@ -551,7 +553,6 @@ class ControlsWidget(GlassPanel):
 
         right_layout.addWidget(self.time_label)
         right_layout.addWidget(self.speed_button)
-        right_layout.addWidget(self.subtitle_button)
         right_layout.addWidget(self.mute_button)
         right_layout.addWidget(self.volume_slider)
         right_layout.addWidget(self.more_button)

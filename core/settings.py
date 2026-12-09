@@ -63,6 +63,7 @@ class Settings(QObject):
         "color_contrast": 0,
         "color_saturation": 0,
         "color_gamma": 0,
+        "hotkeys": [],               # свои горячие клавиши: "id=Клавиша1|Клавиша2" (core/hotkeys.py)
         "anime4k_mode": "off",       # off | auto | always — Anime4K (ui/Anime4K.qml, core/anime_detect.py)
         "anime4k_series": [],        # выбор в меню видео: "on:<сериал>" / "off:<сериал>" (series_key)
     }

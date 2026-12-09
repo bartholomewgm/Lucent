@@ -33,7 +33,7 @@ from ui.styles import T, app_style, load_fonts, set_theme, GLASS_GAP, GLASS_RADI
 from core.player import VideoPlayer
 from core.history import HistoryManager
 from core.settings import SUBTITLE_STYLE_KEYS, Settings
-from core.i18n import tr, set_language, retranslate
+from core.i18n import tr, set_language, set_text_filter, retranslate
 from core.folder_playlist import FolderPlaylist
 from core.media_formats import FILE_FILTER_PATTERNS, VIDEO_EXTENSIONS, display_name, is_url, is_video, media_key
 from core.thumbnailer import Thumbnailer
@@ -46,7 +46,7 @@ from core.chapters import credits_start, intro_skip_target, read_chapters
 from core import logs
 from ui.seek_preview import SeekPreview
 from ui.home_screen import HomeScreen
-from core import keep_awake, updater
+from core import hotkeys, keep_awake, updater
 from core.updates import UpdateChecker
 from core import media_controls
 from core.media_controls import MediaControls
@@ -106,6 +106,8 @@ class MainWindow(QMainWindow):
         # Язык — тоже до создания виджетов; переводы самого Qt (кнопки «Да/Нет» и т.п.)
         self._qt_translator = QTranslator(self)
         self._set_language(self.settings.get("language"))
+        hotkeys.load(self.settings)  # свои клавиши — до подсказок кнопок: tr() подставит их
+        set_text_filter(hotkeys.key_filter)
         self.player = VideoPlayer()
         self.history = HistoryManager()
         self.sidebar = SidebarWidget()
@@ -328,49 +330,68 @@ class MainWindow(QMainWindow):
         self.folder_playlist.added.connect(self._on_folder_video_added)
         self.folder_playlist.removed.connect(self._on_folder_video_removed)
 
+    # Действия горячих клавиш в мини-плеере (там свои клавиши — у его окна)
+    MINI_ACTIONS = ("play_pause", "prev", "next", "mute", "volume_up", "volume_down")
+
     def setup_shortcuts(self):
-        QShortcut(QKeySequence("Ctrl+O"), self).activated.connect(self.open_file)
-        QShortcut(QKeySequence("F"), self).activated.connect(self.toggle_fullscreen)
-        QShortcut(QKeySequence("F11"), self).activated.connect(self.toggle_fullscreen)
+        """Горячие клавиши из core/hotkeys.py (свои — из настроек); Esc — всегда выход из полного экрана"""
+        step = SubtitleTracks.DELAY_STEP_MS
+        self._hotkey_actions = {
+            "play_pause": self.play_pause,
+            "fullscreen": self.toggle_fullscreen,
+            "forward": lambda: self.player.forward(5000),
+            "backward": lambda: self.player.backward(5000),
+            "forward_long": lambda: self.player.forward(30000),
+            "backward_long": lambda: self.player.backward(30000),
+            "to_start": lambda: self.player.set_position(0),
+            "to_end": lambda: self.player.set_position(self.player.duration()),
+            "volume_up": self._volume_up,
+            "volume_down": self._volume_down,
+            "mute": self.controls.toggle_mute,
+            "next": self.next_video,
+            "prev": self.prev_video,
+            "speed_down": lambda: self.controls.cycle_speed(-1),
+            "speed_up": lambda: self.controls.cycle_speed(1),
+            "speed_reset": self.controls.reset_speed,
+            "subtitles": self.subtitles.cycle,
+            "sub_earlier": lambda: self.subtitles.change_delay(-step),
+            "sub_later": lambda: self.subtitles.change_delay(step),
+            "audio": self.audio.cycle,
+            "aspect": self.cycle_aspect_mode,
+            "snapshot": self.take_snapshot,
+            "mini": self.enter_mini,
+            "playlist": self.drawer.toggle,
+            "open": self.open_file,
+            "open_url": self.open_url,
+            "properties": self.open_properties,
+            "settings": self.open_settings,
+            "reload": self.reload_video,
+            "remove": self.playlist.request_remove_current,
+            "quit": self.close,
+        }
         QShortcut(QKeySequence("Esc"), self).activated.connect(self.exit_fullscreen)
-        QShortcut(QKeySequence("Space"), self).activated.connect(self.play_pause)
-        QShortcut(QKeySequence("K"), self).activated.connect(self.play_pause)
-        QShortcut(QKeySequence("Right"), self).activated.connect(lambda: self.player.forward(5000))
-        QShortcut(QKeySequence("Left"), self).activated.connect(lambda: self.player.backward(5000))
-        QShortcut(QKeySequence("L"), self).activated.connect(lambda: self.player.forward(5000))
-        QShortcut(QKeySequence("J"), self).activated.connect(lambda: self.player.backward(5000))
-        QShortcut(QKeySequence("Ctrl+Right"), self).activated.connect(lambda: self.player.forward(30000))
-        QShortcut(QKeySequence("Ctrl+Left"), self).activated.connect(lambda: self.player.backward(30000))
-        QShortcut(QKeySequence("Up"), self).activated.connect(self._volume_up)
-        QShortcut(QKeySequence("Down"), self).activated.connect(self._volume_down)
-        QShortcut(QKeySequence("M"), self).activated.connect(self.controls.toggle_mute)
-        QShortcut(QKeySequence("N"), self).activated.connect(self.next_video)
-        QShortcut(QKeySequence("P"), self).activated.connect(self.prev_video)
-        QShortcut(QKeySequence("["), self).activated.connect(lambda: self.controls.cycle_speed(-1))
-        QShortcut(QKeySequence("]"), self).activated.connect(lambda: self.controls.cycle_speed(1))
-        QShortcut(QKeySequence("Backspace"), self).activated.connect(self.controls.reset_speed)
-        QShortcut(QKeySequence("Home"), self).activated.connect(lambda: self.player.set_position(0))
-        QShortcut(QKeySequence("End"), self).activated.connect(
-            lambda: self.player.set_position(self.player.duration())
-        )
-        QShortcut(QKeySequence("Ctrl+Q"), self).activated.connect(self.close)
-        QShortcut(QKeySequence("F5"), self).activated.connect(self.reload_video)
-        QShortcut(QKeySequence("Ctrl+L"), self).activated.connect(self.drawer.toggle)
-        QShortcut(QKeySequence("Ctrl+,"), self).activated.connect(self.open_settings)
-        QShortcut(QKeySequence("A"), self).activated.connect(self.cycle_aspect_mode)
-        QShortcut(QKeySequence("Ctrl+I"), self).activated.connect(self.open_properties)
-        QShortcut(QKeySequence("Ctrl+M"), self).activated.connect(self.enter_mini)
-        QShortcut(QKeySequence("Delete"), self).activated.connect(self.playlist.request_remove_current)
-        # Субтитры, как в VLC: V (и C) — следующая дорожка, G/H — раньше/позже на 50 мс
-        for key in ("C", "V"):
-            QShortcut(QKeySequence(key), self).activated.connect(self.subtitles.cycle)
-        QShortcut(QKeySequence("B"), self).activated.connect(self.audio.cycle)  # как в VLC
-        QShortcut(QKeySequence("Shift+S"), self).activated.connect(self.take_snapshot)
-        QShortcut(QKeySequence("Ctrl+U"), self).activated.connect(self.open_url)
-        QShortcut(QKeySequence("G"), self).activated.connect(
-            lambda: self.subtitles.change_delay(-SubtitleTracks.DELAY_STEP_MS))
-        QShortcut(QKeySequence("H"), self).activated.connect(
-            lambda: self.subtitles.change_delay(SubtitleTracks.DELAY_STEP_MS))
+        self._shortcuts = []
+        self.apply_hotkeys()
+
+    def apply_hotkeys(self):
+        """(Пере)создать горячие клавиши по настройкам и обновить подсказки с ними"""
+        hotkeys.load(self.settings)
+        for shortcut in self._shortcuts:
+            shortcut.setEnabled(False)
+            shortcut.setParent(None)
+            shortcut.deleteLater()
+        self._shortcuts = []
+        windows = [(self, self._hotkey_actions)]
+        if getattr(self, "mini", None):
+            windows.append((self.mini, {a: self._hotkey_actions[a] for a in self.MINI_ACTIONS}))
+        for window, actions in windows:
+            for action_id, slot in actions.items():
+                for key in hotkeys.keys(action_id):
+                    shortcut = QShortcut(QKeySequence(key), window)
+                    shortcut.activated.connect(slot)
+                    self._shortcuts.append(shortcut)
+        retranslate()  # подсказки «(F)» — с текущими клавишами
+        self._update_playlist_tooltip(self.drawer.is_open())
 
     # --- Настройки ---
 
@@ -417,6 +438,8 @@ class MainWindow(QMainWindow):
             self.apply_language(value)
         elif key in (*SUBTITLE_STYLE_KEYS, "sharpness_level", "deband", "fsr", *COLOR_KEYS):
             self._apply_subtitle_style()
+        elif key == "hotkeys":
+            self.apply_hotkeys()
         elif key == "discord_presence":
             self.presence.set_enabled(value)
             self._update_presence()
@@ -682,9 +705,7 @@ class MainWindow(QMainWindow):
         c.set_volume(self.controls.volume_slider.value())
         c.set_muted(self.controls._muted)
         # Клавиши из подсказок кнопок работают и в окне мини-плеера
-        for key, slot in (("P", self.prev_video), ("N", self.next_video), ("M", self.controls.toggle_mute),
-                          ("Up", self._volume_up), ("Down", self._volume_down)):
-            QShortcut(QKeySequence(key), self.mini).activated.connect(slot)
+        self.apply_hotkeys()
         self.mini.video.embedded_subtitle.connect(self.subtitles.on_embedded_text)
         self.mini.video.next_accepted.connect(self._accept_next_episode)
         self.mini.video.next_cancelled.connect(self._cancel_next_episode)
@@ -1061,7 +1082,8 @@ class MainWindow(QMainWindow):
                 QTimer.singleShot(0, self.exit_mini)
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key.Key_F11, Qt.Key.Key_F):
+        pressed = QKeySequence(event.keyCombination()).toString(QKeySequence.SequenceFormat.PortableText)
+        if pressed in hotkeys.keys("fullscreen"):
             self.toggle_fullscreen()
         elif event.key() == Qt.Key.Key_Escape and self.video_fullscreen:
             self.toggle_fullscreen()

@@ -110,6 +110,7 @@ class FullscreenControls(GlassPanel):
         self.audio_button.hide()
         self.subtitle_button = make_icon_btn(Icons.SUBTITLES, 38, OVERLAY)
         bind(self.subtitle_button, "setToolTip", "Субтитры (C)")
+        self.subtitle_button.hide()  # субтитры — в меню «⋯»
         self.exit_button = make_icon_btn(Icons.EXIT_FULLSCREEN, 38, OVERLAY)
         bind(self.exit_button, "setToolTip", "Выйти из полного экрана (Esc)")
 
@@ -119,8 +120,7 @@ class FullscreenControls(GlassPanel):
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.addStretch()
         self.more_button = make_icon_btn(Icons.MORE, 38, OVERLAY)
-        bind(self.more_button, "setToolTip", "Ещё: скорость, формат, звук")
-        right_layout.addWidget(self.subtitle_button)
+        bind(self.more_button, "setToolTip", "Ещё: скорость, формат, звук, субтитры")
         right_layout.addWidget(self.more_button)
         right_layout.addWidget(self.exit_button)
 

@@ -22,6 +22,8 @@ w._show_more_menu(w.controls.more_button)
 # «Звуковая дорожка» есть и при одной дорожке: в ней — «Загрузить озвучку…»
 R.check("Меню «⋯»: скорость, формат, звук, субтитры",
         seen and seen[-1] == ["Скорость", "Формат картинки", "Звуковая дорожка", "Субтитры"], str(seen[-1:]))
+R.check("Отдельной кнопки субтитров на панелях нет — только в «⋯»",
+        w.controls.subtitle_button.isHidden() and w.fs_controls.subtitle_button.isHidden())
 audio_menu = []
 from ui.glass import make_glass_menu  # noqa: E402
 m = make_glass_menu(w)
