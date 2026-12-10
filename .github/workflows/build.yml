@@ -27,6 +27,8 @@ jobs:
         run: choco install innosetup --no-progress -y
 
       - name: Сборка
+        env:
+          PYTHONIOENCODING: utf-8
         run: python build.py
 
       - name: Установщик (без подписи)
