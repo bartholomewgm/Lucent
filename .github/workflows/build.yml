@@ -5,7 +5,6 @@ name: Сборка
 on:
   push:
     tags: ["v*"]
-    branches: ["fix/windows-ci-utf8"]
   workflow_dispatch:
 
 permissions:
